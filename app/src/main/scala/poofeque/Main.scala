@@ -9,7 +9,7 @@ import org.http4s.ember.server.EmberServerBuilder
 import org.typelevel.log4cats.{Logger, LoggerFactory}
 import org.typelevel.log4cats.slf4j.Slf4jFactory
 import poofeque.bot.{BotConfig, MovieInteraction, MoviePublisher, PingInteraction, PoofequeBot}
-import poofeque.discord.LiveDiscordGateway
+import poofeque.bot.discord.LiveDiscordGateway
 import poofeque.discord.gateway.{DiscordGatewayClient, Fs2GatewaySocket}
 import poofeque.discord.rest.{DiscordEndpoints, DiscordRestClient, DiscordRestLog}
 import poofeque.http.Routes

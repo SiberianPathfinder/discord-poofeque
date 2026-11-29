@@ -6,7 +6,8 @@ import munit.CatsEffectSuite
 import org.typelevel.log4cats.LoggerFactory
 import org.typelevel.log4cats.slf4j.Slf4jFactory
 import poofeque.discord.rest.DiscordApiError
-import poofeque.discord.{DiscordGateway, FakeDiscordGateway, Interaction, SlashCommand}
+import poofeque.bot.discord.{DiscordGateway, FakeDiscordGateway}
+import poofeque.discord.{Interaction, SlashCommand}
 
 class PoofequeBotSuite extends CatsEffectSuite:
 

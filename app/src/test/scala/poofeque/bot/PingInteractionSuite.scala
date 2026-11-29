@@ -1,7 +1,8 @@
 package poofeque.bot
 
 import munit.CatsEffectSuite
-import poofeque.discord.{FakeDiscordGateway, Interaction}
+import poofeque.bot.discord.FakeDiscordGateway
+import poofeque.discord.Interaction
 
 class PingInteractionSuite extends CatsEffectSuite:
 

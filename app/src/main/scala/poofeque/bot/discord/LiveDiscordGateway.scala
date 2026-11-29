@@ -1,4 +1,4 @@
-package poofeque.discord
+package poofeque.bot.discord
 
 import cats.MonadThrow
 import cats.syntax.applicative.*
@@ -6,6 +6,16 @@ import cats.syntax.eq.*
 import cats.syntax.flatMap.*
 import cats.syntax.functor.*
 import fs2.Stream
+import poofeque.discord.{
+  AutocompleteRequest,
+  Choice,
+  CommandOption,
+  ForumTag,
+  ForumThread,
+  Inbound,
+  Interaction,
+  SlashCommand
+}
 import poofeque.discord.gateway.DiscordGatewayClient
 import poofeque.discord.rest.{
   AutocompleteChoice,

@@ -1,8 +1,17 @@
-package poofeque.discord
+package poofeque.bot.discord
 
 import cats.effect.IO
 import cats.effect.kernel.Ref
 import fs2.Stream
+import poofeque.discord.{
+  AutocompleteRequest,
+  Choice,
+  ForumTag,
+  ForumThread,
+  Inbound,
+  Interaction,
+  SlashCommand
+}
 import poofeque.discord.rest.DiscordApiError
 
 /**

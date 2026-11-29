@@ -1,10 +1,11 @@
-package poofeque.discord
+package poofeque.bot.discord
 
 import cats.effect.IO
 import cats.effect.std.Random
 import munit.CatsEffectSuite
 import org.typelevel.log4cats.LoggerFactory
 import org.typelevel.log4cats.slf4j.Slf4jFactory
+import poofeque.discord.ForumThread
 import poofeque.discord.gateway.{DiscordGatewayClient, GatewaySocket}
 import poofeque.discord.rest.{DiscordEndpoints, DiscordRestClient}
 import sttp.client4.impl.cats.CatsMonadAsyncError

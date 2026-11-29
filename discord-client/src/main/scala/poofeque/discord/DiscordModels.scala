@@ -1,7 +1,5 @@
 package poofeque.discord
 
-import fs2.Stream
-
 /** Тип канала, который можно выбрать в опции команды. Код совпадает с `ChannelType` Discord. */
 enum ChannelKind(val code: Int):
   case Text         extends ChannelKind(0)
@@ -80,46 +78,3 @@ final case class AutocompleteRequest(
 enum Inbound:
   case Command(interaction: Interaction)
   case Suggest(request: AutocompleteRequest)
-
-/**
- * Граница между логикой бота и Discord.
- *
- * Реализации: настоящий клиент (Gateway + REST) и фейк для тестов. Бот работает только с этим
- * трейтом, так что тестовый сервер и прод отличаются лишь конфигом.
- */
-trait DiscordGateway[F[_]]:
-
-  /** Регистрирует команды в гильдии. Глобальных команд бот не создаёт. */
-  def registerCommands(guildId: String, commands: List[SlashCommand]): F[Unit]
-
-  /** Поток вызовов slash-команд и запросов подсказок. */
-  def interactions: Stream[F, Inbound]
-
-  /**
-   * Отвечает на запрос подсказок. Discord ждёт ответ несколько секунд, иначе подсказок не будет.
-   */
-  def suggest(request: AutocompleteRequest, choices: List[Choice]): F[Unit]
-
-  /** Теги форума, по которым пользователь выбирает фильм. */
-  def forumTags(forumId: String): F[List[ForumTag]]
-
-  /** Отвечает на вызов текстовым сообщением. */
-  def reply(interaction: Interaction, content: String): F[Unit]
-
-  /** Заменяет текст ответа на вызов, который уже отправлен через [[reply]]. */
-  def editReply(interaction: Interaction, content: String): F[Unit]
-
-  /** Треды форума, активные и архивные. */
-  def forumThreads(guildId: String, forumId: String): F[List[ForumThread]]
-
-  /** Сумма реакций на сообщение по всем эмодзи, боты учитываются. */
-  def messageReactions(channelId: String, messageId: String): F[Int]
-
-  /** Публикует сообщение в канале. */
-  def postMessage(channelId: String, content: String): F[Unit]
-
-  /**
-   * Заменяет теги треда форума на `tagIds`. Архивный тред при этом разархивируется. Нужны владение
-   * тредом или MANAGE_THREADS.
-   */
-  def setThreadTags(threadId: String, tagIds: List[String]): F[Unit]

@@ -16,23 +16,45 @@ val V = new {
   val http4s     = "0.23.38"
   val log4cats   = "2.8.0"
   val logback    = "1.5.38"
+  val slf4j      = "2.0.17" // та же версия, что тянет logback
   val munitCE    = "2.2.1"
   val sttp       = "4.0.27"
   val tapir      = "1.13.33"
 }
 
+// Байткод и API — под рантайм образа (distroless/java21), даже если локальный JDK новее.
+val javaRelease = "21"
+
+lazy val commonSettings = Seq(
+  // Сервис, а не библиотека: артефакты не публикуем
+  publish / skip := true,
+  tpolecatScalacOptions += ScalacOptions.release(javaRelease),
+  javacOptions ++= Seq("--release", javaRelease),
+  libraryDependencies += "org.typelevel" %% "munit-cats-effect" % V.munitCE % Test
+)
+
 lazy val root = project
   .in(file("."))
+  .aggregate(discordClient, app)
   .settings(
-    name := "discord-poofeque",
-    // Сервис, а не библиотека: артефакты не публикуем
+    name           := "discord-poofeque",
     publish / skip := true,
+    // `sbt assembly` в корне собирает только бота: так его вызывает Deploy в приватном репо.
+    assembly / aggregate := false,
+    assembly             := (app / assembly).value
+  )
+
+/** Клиент Discord: Gateway (WebSocket) и REST. О боте ничего не знает. */
+lazy val discordClient = project
+  .in(file("discord-client"))
+  .settings(commonSettings)
+  .settings(
+    name := "discord-client",
     libraryDependencies ++= Seq(
       "org.typelevel"                 %% "cats-effect"         % V.catsEffect,
-      "org.http4s"                    %% "http4s-ember-server" % V.http4s,
-      "org.http4s"                    %% "http4s-dsl"          % V.http4s,
+      "co.fs2"                        %% "fs2-io"              % V.fs2,
+      "org.scodec"                    %% "scodec-bits"         % V.scodec,
       "org.http4s"                    %% "http4s-ember-client" % V.http4s,
-      "org.http4s"                    %% "http4s-circe"        % V.http4s,
       "org.typelevel"                 %% "log4cats-slf4j"      % V.log4cats,
       "com.softwaremill.sttp.tapir"   %% "tapir-core"          % V.tapir,
       "com.softwaremill.sttp.tapir"   %% "tapir-json-circe"    % V.tapir,
@@ -40,16 +62,29 @@ lazy val root = project
       "com.softwaremill.sttp.client4" %% "http4s-backend"      % V.sttp,
       "io.circe"                      %% "circe-generic"       % V.circe,
       "io.circe"                      %% "circe-parser"        % V.circe,
-      "co.fs2"                        %% "fs2-io"              % V.fs2,
-      "org.scodec"                    %% "scodec-bits"         % V.scodec,
-      "ch.qos.logback"                 % "logback-classic"     % V.logback % Runtime,
-      "org.typelevel"                 %% "munit-cats-effect"   % V.munitCE % Test
+      // Logback живёт в app, а тестам клиента нужен хоть какой-то провайдер SLF4J,
+      // иначе SLF4J ругается на его отсутствие
+      "org.slf4j" % "slf4j-nop" % V.slf4j % Test
+    )
+  )
+
+/** Бот: команды, HTTP, точка входа. */
+lazy val app = project
+  .in(file("app"))
+  .dependsOn(discordClient)
+  .settings(commonSettings)
+  .settings(
+    name := "app",
+    libraryDependencies ++= Seq(
+      "org.http4s"    %% "http4s-ember-server" % V.http4s,
+      "org.http4s"    %% "http4s-dsl"          % V.http4s,
+      "org.http4s"    %% "http4s-circe"        % V.http4s,
+      "ch.qos.logback" % "logback-classic"     % V.logback % Runtime
     ),
-    tpolecatScalacOptions += ScalacOptions.release("17"),
-    javacOptions ++= Seq("--release", "17"),
-    Compile / run / fork             := true,
-    assembly / mainClass             := Some("poofeque.Main"),
-    assembly / assemblyOutputPath    := target.value / "app.jar",
+    Compile / run / fork := true,
+    assembly / mainClass := Some("poofeque.Main"),
+    // Корневой target/app.jar ждут Dockerfile и Deploy
+    assembly / assemblyOutputPath    := (ThisBuild / baseDirectory).value / "target" / "app.jar",
     assembly / assemblyMergeStrategy := {
       case PathList("META-INF", "versions", _, "module-info.class") => MergeStrategy.discard
       case "module-info.class"                                      => MergeStrategy.discard

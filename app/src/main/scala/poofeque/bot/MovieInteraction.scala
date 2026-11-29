@@ -7,12 +7,12 @@ import cats.syntax.flatMap.*
 import cats.syntax.functor.*
 import java.util.Locale
 import org.typelevel.log4cats.Logger
+import poofeque.bot.discord.DiscordGateway
 import poofeque.discord.{
   AutocompleteRequest,
   ChannelKind,
   Choice,
   CommandOption,
-  DiscordGateway,
   Interaction,
   SlashCommand
 }

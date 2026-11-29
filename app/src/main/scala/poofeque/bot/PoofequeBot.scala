@@ -7,7 +7,8 @@ import cats.syntax.applicativeError.*
 import cats.syntax.apply.*
 import cats.syntax.functor.*
 import org.typelevel.log4cats.{Logger, LoggerFactory}
-import poofeque.discord.{AutocompleteRequest, DiscordGateway, Inbound, Interaction}
+import poofeque.bot.discord.DiscordGateway
+import poofeque.discord.{AutocompleteRequest, Inbound, Interaction}
 
 /**
  * Бот: регистрирует команды в гильдии и передаёт каждый вызов нужному обработчику.
