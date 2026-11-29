@@ -10,7 +10,8 @@ import org.http4s.{HttpApp, Method, Request, Status}
 import org.typelevel.log4cats.LoggerFactory
 import org.typelevel.log4cats.slf4j.Slf4jFactory
 import poofeque.bot.{MovieConfigFixture, MoviePublisher}
-import poofeque.discord.{FakeDiscordGateway, ForumThread}
+import poofeque.bot.discord.FakeDiscordGateway
+import poofeque.discord.ForumThread
 import poofeque.http.Routes
 
 class RoutesSuite extends CatsEffectSuite:

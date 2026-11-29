@@ -5,11 +5,11 @@ import cats.effect.std.Random
 import munit.CatsEffectSuite
 import org.typelevel.log4cats.LoggerFactory
 import org.typelevel.log4cats.slf4j.Slf4jFactory
+import poofeque.bot.discord.FakeDiscordGateway
 import poofeque.discord.{
   AutocompleteRequest,
   Choice,
   CommandOption,
-  FakeDiscordGateway,
   ForumTag,
   ForumThread,
   Interaction

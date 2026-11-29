@@ -10,7 +10,8 @@ import cats.syntax.foldable.*
 import cats.syntax.functor.*
 import cats.syntax.traverse.*
 import org.typelevel.log4cats.Logger
-import poofeque.discord.{DiscordGateway, ForumThread}
+import poofeque.bot.discord.DiscordGateway
+import poofeque.discord.ForumThread
 
 /**
  * Сценарий `/movie`: выбирает фильм из постов форума с тегом, заменяет тег его треда и публикует
