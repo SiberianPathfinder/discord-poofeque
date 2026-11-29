@@ -8,8 +8,8 @@ enum MovieInputError:
 
 /**
  * Вход `/movie`: тег фильма, форум, канал анонса и тег замены. Значения приходят из опций команды
- * или из тела HTTP-запроса, сервер задаёт команда. Незаданные необязательные опции берутся из
- * [[MovieConfig]].
+ * или из запроса `MovieService.Draw`, сервер задаёт команда или конфиг. Незаданные необязательные
+ * опции берутся из [[MovieConfig]].
  */
 final case class MovieInput(
     guildId: String,
@@ -21,7 +21,7 @@ final case class MovieInput(
 
 object MovieInput:
 
-  /** Имена опций. Их же использует команда при регистрации и HTTP-запрос. */
+  /** Имена опций. Их использует команда при регистрации, `MovieService` строит из полей запроса. */
   val Tag: String            = "tag"
   val Forum: String          = "forum"
   val Channel: String        = "channel"

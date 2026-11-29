@@ -1,0 +1,55 @@
+syntax = "proto3";
+
+package poofeque.v1;
+
+// Обслуживание бота.
+service AdminService {
+  // Логгеры с явно заданным уровнем: из logback.xml и выставленные через SetLogLevel.
+  rpc ListLogLevels(ListLogLevelsRequest) returns (ListLogLevelsResponse);
+
+  // Задаёт уровень логгера до рестарта или до ResetLogLevels.
+  //
+  // Ошибки: `invalid_argument`, если логгер пуст или уровень не задан.
+  rpc SetLogLevel(SetLogLevelRequest) returns (SetLogLevelResponse);
+
+  // Возвращает уровни, заданные при старте, и снимает остальные.
+  rpc ResetLogLevels(ResetLogLevelsRequest) returns (ResetLogLevelsResponse);
+}
+
+enum LogLevel {
+  LOG_LEVEL_UNSPECIFIED = 0;
+  LOG_LEVEL_TRACE = 1;
+  LOG_LEVEL_DEBUG = 2;
+  LOG_LEVEL_INFO = 3;
+  LOG_LEVEL_WARN = 4;
+  LOG_LEVEL_ERROR = 5;
+  LOG_LEVEL_OFF = 6;
+}
+
+// Уровень логгера.
+message LoggerLevel {
+  // Имя логгера, например `poofeque.discord.rest`. Корневой логгер — `ROOT`.
+  string logger = 1;
+  // Уровень, заданный логгеру явно.
+  LogLevel level = 2;
+}
+
+message ListLogLevelsRequest {}
+
+message ListLogLevelsResponse {
+  // Логгеры по имени, корневой первым.
+  repeated LoggerLevel loggers = 1;
+}
+
+message SetLogLevelRequest {
+  // Имя логгера. Корневой логгер — `ROOT`.
+  string logger = 1;
+  // Новый уровень, не `LOG_LEVEL_UNSPECIFIED`.
+  LogLevel level = 2;
+}
+
+message SetLogLevelResponse {}
+
+message ResetLogLevelsRequest {}
+
+message ResetLogLevelsResponse {}

@@ -1,6 +1,6 @@
 package poofeque.bot
 
-/** Итог `/movie`. Одинаков для Discord-команды и HTTP-эндпоинта. */
+/** Итог `/movie`. Одинаков для Discord-команды и `MovieService.Draw`. */
 enum MovieOutcome:
 
   /** Под тегом нет постов с реакциями, тег не менялся, анонса нет. */

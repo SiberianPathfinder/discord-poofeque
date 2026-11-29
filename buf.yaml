@@ -1,0 +1,10 @@
+# Проверки .proto: стиль (buf lint) и обратная совместимость (buf breaking).
+version: v2
+modules:
+  - path: api/src/main/protobuf
+lint:
+  use:
+    - STANDARD
+breaking:
+  use:
+    - FILE

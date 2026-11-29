@@ -1,0 +1,71 @@
+syntax = "proto3";
+
+package poofeque.v1;
+
+// Киновочинг: розыгрыш фильма среди постов форума с фильмами.
+//
+// Форум и сервер задаёт конфиг бота. Шанс фильма пропорционален числу реакций на его пост.
+service MovieService {
+  // Разыгрывает фильм под тегом, ставит его треду тег замены и публикует анонс.
+  //
+  // Ошибки: `invalid_argument`, если `tag_id` пуст; `internal`, если не удалось прочитать форум.
+  rpc Draw(DrawRequest) returns (DrawResponse);
+
+  // Показывает кандидатов розыгрыша с шансами. Ничего не разыгрывает и не меняет в Discord.
+  //
+  // Ошибки: `invalid_argument`, если `tag_id` пуст; `internal`, если не удалось прочитать форум.
+  rpc Preview(PreviewRequest) returns (PreviewResponse);
+}
+
+// Фильм-кандидат: пост форума и его шанс.
+message Movie {
+  // Id треда поста.
+  string thread_id = 1;
+  // Название поста.
+  string title = 2;
+  // Число реакций на стартовое сообщение поста.
+  int32 reactions = 3;
+  // Доля реакций фильма от всех реакций кандидатов, от 0 до 1.
+  double chance = 4;
+}
+
+message DrawRequest {
+  // Тег фильмов, из которых выбираем. Обязателен.
+  string tag_id = 1;
+  // Канал для анонса. Если не задан, берётся из конфига.
+  optional string channel_id = 2;
+  // Тег, который заменит теги выбранного фильма. Если не задан, берётся из конфига.
+  optional string replacement_tag_id = 3;
+}
+
+// Исход розыгрыша. Любой исход — успешный ответ, а не ошибка.
+message DrawResponse {
+  // Под тегом нет постов с реакциями: тег не менялся, анонса нет.
+  message NoFilms {}
+
+  // Фильм выбран, тег его треда заменён, анонс опубликован.
+  message Published {
+    Movie movie = 1;
+  }
+
+  // Фильм выбран, но заменить тег не удалось, поэтому анонс не опубликован.
+  message RetagFailed {
+    Movie movie = 1;
+  }
+
+  oneof outcome {
+    NoFilms no_films = 1;
+    Published published = 2;
+    RetagFailed retag_failed = 3;
+  }
+}
+
+message PreviewRequest {
+  // Тег фильмов, из которых выбираем. Обязателен.
+  string tag_id = 1;
+}
+
+message PreviewResponse {
+  // Кандидаты по убыванию шанса, при равенстве — по названию.
+  repeated Movie movies = 1;
+}
