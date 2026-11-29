@@ -1,0 +1,89 @@
+package poofeque
+
+import cats.effect.std.Random
+import cats.effect.{ExitCode, IO, IOApp}
+import com.comcast.ip4s.*
+import org.http4s.HttpApp
+import org.http4s.ember.client.EmberClientBuilder
+import org.http4s.ember.server.EmberServerBuilder
+import org.typelevel.log4cats.{Logger, LoggerFactory}
+import org.typelevel.log4cats.slf4j.Slf4jFactory
+import poofeque.bot.{BotConfig, MovieInteraction, MoviePublisher, PingInteraction, PoofequeBot}
+import poofeque.discord.LiveDiscordGateway
+import poofeque.discord.gateway.{DiscordGatewayClient, Fs2GatewaySocket}
+import poofeque.discord.rest.{DiscordEndpoints, DiscordRestClient, DiscordRestLog}
+import poofeque.http.Routes
+import scala.concurrent.duration.{DurationInt, FiniteDuration}
+import sttp.client4.http4s.Http4sBackend
+import sttp.model.Uri
+
+/**
+ * Точка входа. Поднимает HTTP-сервер для health check и эндпоинтов и бота. Если бот завершился
+ * (фатальный код Gateway или ошибка), процесс завершается с ошибкой, и Docker перезапускает
+ * контейнер.
+ */
+object Main extends IOApp:
+
+  private given LoggerFactory[IO] = Slf4jFactory.create[IO]
+
+  private val ReconnectDelay: FiniteDuration = 5.seconds
+
+  def run(args: List[String]): IO[ExitCode] =
+    LoggerFactory[IO].create.flatMap { logger =>
+      given Logger[IO] = logger
+      IO(sys.env).flatMap { env =>
+        BotConfig.fromEnv(env) match
+          case Left(error)   => logger.error(s"Invalid configuration: $error").as(ExitCode.Error)
+          case Right(config) => start(config)
+      }
+    }
+
+  private def start(config: BotConfig)(using Logger[IO]): IO[ExitCode] =
+    EmberClientBuilder.default[IO].build.use { client =>
+      for
+        random        <- Random.scalaUtilRandom[IO]
+        gatewayClient <- DiscordGatewayClient.create[IO](
+          Fs2GatewaySocket.open[IO](_),
+          config.token,
+          IO.sleep(ReconnectDelay),
+          random
+        )
+        restClient <- DiscordRestLog[IO](client)
+        rest = DiscordRestClient[IO](
+          Http4sBackend.usingClient[IO](restClient),
+          config.token,
+          Uri.unsafeParse(DiscordEndpoints.baseUrl)
+        )
+        gateway   = LiveDiscordGateway[IO](rest, config.applicationId, gatewayClient)
+        publisher = MoviePublisher[IO](gateway, random, Logger[IO], config.movie)
+        created <- PoofequeBot
+          .create[IO](
+            gateway,
+            config.guildId,
+            List(
+              PingInteraction[IO](gateway),
+              MovieInteraction[IO](gateway, publisher, Logger[IO], config.movie)
+            )
+          )
+        code <- created match
+          case Left(error) => Logger[IO].error(s"Bot setup failed: $error").as(ExitCode.Error)
+          case Right(bot)  =>
+            val httpApp = Routes.httpApp(publisher, config.guildId, config.movie, Logger[IO])
+            serve(bot.run, httpApp)
+      yield code
+    }
+
+  /** HTTP-сервер живёт, пока работает бот. Остановка бота останавливает процесс. */
+  private def serve(bot: IO[Unit], httpApp: HttpApp[IO])(using Logger[IO]): IO[ExitCode] =
+    EmberServerBuilder
+      .default[IO]
+      .withHost(host"0.0.0.0")
+      .withPort(port"8080")
+      .withHttpApp(httpApp)
+      .withShutdownTimeout(10.seconds)
+      .build
+      .use { _ =>
+        Logger[IO].info("HTTP server on 0.0.0.0:8080, bot starting") >>
+          bot.as(ExitCode.Error)
+      }
+      .handleErrorWith(e => Logger[IO].error(e)("Bot stopped with an error").as(ExitCode.Error))

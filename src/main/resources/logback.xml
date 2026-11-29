@@ -1,0 +1,15 @@
+<configuration>
+  <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder>
+      <pattern>%d{ISO8601} %-5level [%thread] %logger{36} - %msg%n</pattern>
+    </encoder>
+  </appender>
+
+  <!-- Сторонние библиотеки (Ember, sttp, fs2) шумят на DEBUG, поэтому корень остаётся на INFO. -->
+  <root level="${LOG_LEVEL:-INFO}">
+    <appender-ref ref="STDOUT"/>
+  </root>
+
+  <!-- Логи самого бота: REST-вызовы, Gateway-кадры и op. Переопределяется POOFEQUE_LOG_LEVEL. -->
+  <logger name="poofeque" level="${POOFEQUE_LOG_LEVEL:-DEBUG}"/>
+</configuration>
