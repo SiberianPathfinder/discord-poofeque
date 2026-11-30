@@ -36,3 +36,15 @@ curl -s localhost:8080/poofeque.v1.AdminService/SetLogLevel \
 Авторизации нет: порт не должен быть доступен снаружи.
 
 `.proto` проверяет [buf](https://buf.build): `buf lint` и `buf breaking --against '.git#branch=main'`.
+
+## Логи
+
+Логи пишутся в консоль и, если заданы переменные `OTEL_*`, отправляются по OTLP через OpenTelemetry SDK (см. `.env.example`). Токены бота и interaction'ов в логах маскируются.
+
+```sh
+# Логи в локальный VictoriaLogs, интерфейс — http://localhost:9428/select/vmui
+docker run --rm -p 9428:9428 victoriametrics/victoria-logs
+OTEL_LOGS_EXPORTER=otlp \
+OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=http://localhost:9428/insert/opentelemetry/v1/logs \
+sbt app/run
+```

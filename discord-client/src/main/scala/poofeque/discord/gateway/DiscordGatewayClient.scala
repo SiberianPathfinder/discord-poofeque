@@ -14,6 +14,7 @@ import org.http4s.Uri
 import org.typelevel.log4cats.{Logger, LoggerFactory}
 import poofeque.discord.Inbound
 import scala.concurrent.duration.FiniteDuration
+import scala.util.matching.Regex
 
 /** Что делать после закрытия соединения. */
 private enum Outcome:
@@ -99,10 +100,8 @@ final class DiscordGatewayClient[F[_]: Temporal] private (
   private def logged(socket: GatewaySocket[F]): GatewaySocket[F] =
     new GatewaySocket[F]:
       def send(text: String): F[Unit] =
-        logger.info(s"-> ${redact(text)}") >> socket.send(text)
+        logger.info(s"-> ${DiscordGatewayClient.redact(text)}") >> socket.send(text)
       def frames: Stream[F, GatewayFrame] = socket.frames
-
-  private def redact(text: String): String = text.replace(token, "<redacted>")
 
   private def handle(conn: Connection[F])(frame: GatewayFrame): F[Unit] =
     frame match
@@ -112,7 +111,9 @@ final class DiscordGatewayClient[F[_]: Temporal] private (
         decode[GatewayPayload](text) match
           case Left(error)    => logger.warn(s"Unreadable gateway frame: ${error.getMessage}")
           case Right(payload) =>
-            logger.info(s"<- ${GatewayOp.name(payload.op)}: $text") >> dispatch(conn)(payload)
+            logger.info(
+              s"<- ${GatewayOp.name(payload.op)}: ${DiscordGatewayClient.redact(text)}"
+            ) >> dispatch(conn)(payload)
 
   private def dispatch(conn: Connection[F])(payload: GatewayPayload): F[Unit] =
     payload.op match
@@ -225,3 +226,12 @@ object DiscordGatewayClient:
       Temporal[F],
       logger
     )
+
+  private val TokenField: Regex = "\"token\"\\s*:\\s*\"[^\"]*\"".r
+
+  /**
+   * Маскирует поля `token` в кадре для лога: токен бота в Identify и Resume, токен interaction в
+   * INTERACTION_CREATE (15 минут по нему можно отвечать от имени бота).
+   */
+  private[gateway] def redact(text: String): String =
+    TokenField.replaceAllIn(text, "\"token\":\"<redacted>\"")

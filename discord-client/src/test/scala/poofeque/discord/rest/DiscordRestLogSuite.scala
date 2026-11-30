@@ -58,3 +58,19 @@ class DiscordRestLogSuite extends CatsEffectSuite:
         }
     )
   }
+
+  test("masks interaction tokens in callback and webhook paths") {
+    val log =
+      "HTTP/1.1 POST https://discord.com/api/v10/interactions/77/aW50ZXJh.Y3Rpb24/callback " +
+        "PATCH https://discord.com/api/v10/webhooks/42/aW50ZXJh.Y3Rpb24/messages/@original"
+    assertEquals(
+      DiscordRestLog.redact(log),
+      "HTTP/1.1 POST https://discord.com/api/v10/interactions/77/<redacted>/callback " +
+        "PATCH https://discord.com/api/v10/webhooks/42/<redacted>/messages/@original"
+    )
+  }
+
+  test("leaves other paths as they are") {
+    val log = "GET https://discord.com/api/v10/channels/42/messages/43"
+    assertEquals(DiscordRestLog.redact(log), log)
+  }

@@ -17,8 +17,10 @@ val V = new {
   val http4s     = "0.23.38"
   val log4cats   = "2.8.0"
   val logback    = "1.5.38"
-  val slf4j      = "2.0.17" // та же версия, что тянет logback
+  val slf4j      = "2.0.17"       // та же версия, что тянет logback
   val munitCE    = "2.2.1"
+  val otel       = "1.68.0"
+  val otelInstr  = "2.34.0-alpha" // собран против otel 1.68.0
   val sttp       = "4.0.27"
   val tapir      = "1.13.33"
 }
@@ -96,7 +98,14 @@ lazy val app = project
       "org.http4s" %% "http4s-circe"             % V.http4s,
       "me.ivovk"   %% "connect-rpc-scala-http4s" % V.connectRpc,
       // В Compile, а не Runtime: AdminService меняет уровни логгеров через API logback
-      "ch.qos.logback" % "logback-classic" % V.logback
+      "ch.qos.logback" % "logback-classic" % V.logback,
+      // OpenTelemetry SDK, настраивается переменными OTEL_*. Appender отдаёт ему события logback.
+      "io.opentelemetry" % "opentelemetry-sdk-extension-autoconfigure" % V.otel,
+      "io.opentelemetry.instrumentation" % "opentelemetry-logback-appender-1.0" % V.otelInstr,
+      ("io.opentelemetry"                % "opentelemetry-exporter-otlp"        % V.otel)
+        .exclude("io.opentelemetry", "opentelemetry-exporter-sender-okhttp"),
+      // OTLP через HttpClient из JDK, а не OkHttp: в jar не попадают OkHttp и Kotlin
+      "io.opentelemetry" % "opentelemetry-exporter-sender-jdk" % V.otel
     ),
     Compile / run / fork := true,
     assembly / mainClass := Some("poofeque.Main"),
