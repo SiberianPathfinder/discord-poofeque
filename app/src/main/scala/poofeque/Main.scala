@@ -20,7 +20,7 @@ import poofeque.bot.discord.LiveDiscordGateway
 import poofeque.discord.gateway.{DiscordGatewayClient, Fs2GatewaySocket}
 import poofeque.discord.rest.{DiscordEndpoints, DiscordRestClient, DiscordRestLog}
 import poofeque.http.Routes
-import poofeque.logging.{LogbackLogLevels, LogLevels}
+import poofeque.logging.{LogbackLogLevels, LogLevels, Telemetry}
 import poofeque.rpc.{AdminRpc, MovieRpc}
 import scala.concurrent.duration.{DurationInt, FiniteDuration}
 import sttp.client4.http4s.Http4sBackend
@@ -37,18 +37,19 @@ object Main extends IOApp:
 
   private val ReconnectDelay: FiniteDuration = 5.seconds
 
+  // SDK закрывается последним: в OTLP уходят и логи остановки
   def run(args: List[String]): IO[ExitCode] =
-    LoggerFactory[IO].create.flatMap { logger =>
-      given Logger[IO] = logger
-      IO(sys.env).flatMap { env =>
-        BotConfig.fromEnv(env) match
-          case Left(error)   => logger.error(s"Invalid configuration: $error").as(ExitCode.Error)
-          case Right(config) =>
-            LogbackLogLevels.slf4jContext[IO].flatMap {
-              case None          => logger.error("SLF4J is not bound to logback").as(ExitCode.Error)
-              case Some(context) => LogbackLogLevels.create[IO](context).flatMap(start(config, _))
-            }
-      }
+    Telemetry.sdk[IO].use(_ => LoggerFactory[IO].create.flatMap(configure(using _)))
+
+  private def configure(using logger: Logger[IO]): IO[ExitCode] =
+    IO(sys.env).flatMap { env =>
+      BotConfig.fromEnv(env) match
+        case Left(error)   => logger.error(s"Invalid configuration: $error").as(ExitCode.Error)
+        case Right(config) =>
+          LogbackLogLevels.slf4jContext[IO].flatMap {
+            case None          => logger.error("SLF4J is not bound to logback").as(ExitCode.Error)
+            case Some(context) => LogbackLogLevels.create[IO](context).flatMap(start(config, _))
+          }
     }
 
   private def start(config: BotConfig, levels: LogLevels[IO])(using Logger[IO]): IO[ExitCode] =

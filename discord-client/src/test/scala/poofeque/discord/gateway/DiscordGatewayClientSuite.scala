@@ -90,3 +90,16 @@ class DiscordGatewayClientSuite extends CatsEffectSuite:
       opened <- fake.opened.get
     yield assertEquals(opened.size, 1)
   }
+
+  test("masks bot and interaction tokens in logged frames") {
+    assertEquals(
+      DiscordGatewayClient.redact("""{"op":6,"d":{"token":"tok","session_id":"s1","seq":1}}"""),
+      """{"op":6,"d":{"token":"<redacted>","session_id":"s1","seq":1}}"""
+    )
+    assertEquals(
+      DiscordGatewayClient.redact(
+        """{"t":"INTERACTION_CREATE","d":{"id":"77", "token" : "abc"}}"""
+      ),
+      """{"t":"INTERACTION_CREATE","d":{"id":"77", "token":"<redacted>"}}"""
+    )
+  }

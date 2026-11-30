@@ -5,9 +5,14 @@
     </encoder>
   </appender>
 
+  <!-- Те же события в OpenTelemetry SDK. Наружу их отправляет SDK, если задан OTEL_LOGS_EXPORTER,
+       иначе они отбрасываются. События до старта SDK копятся в буфере и уходят после. -->
+  <appender name="OTEL" class="io.opentelemetry.instrumentation.logback.appender.v1_0.OpenTelemetryAppender"/>
+
   <!-- Сторонние библиотеки (Ember, sttp, fs2) шумят на DEBUG, поэтому корень остаётся на INFO. -->
   <root level="${LOG_LEVEL:-INFO}">
     <appender-ref ref="STDOUT"/>
+    <appender-ref ref="OTEL"/>
   </root>
 
   <!-- Логи самого бота: REST-вызовы, Gateway-кадры и op. Переопределяется POOFEQUE_LOG_LEVEL. -->
