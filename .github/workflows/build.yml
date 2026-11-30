@@ -42,3 +42,22 @@ jobs:
 
       - name: Test
         run: sbt -batch test
+
+  proto:
+    name: Proto lint, breaking
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      # Только проверки: в Buf Schema Registry ничего не публикуем, токен не нужен.
+      # breaking сравнивает с базовой веткой PR; метка «buf skip breaking» его отключает.
+      - name: Buf
+        uses: bufbuild/buf-action@v1
+        with:
+          lint: true
+          format: true
+          push: false
+          archive: false
+          pr_comment: false

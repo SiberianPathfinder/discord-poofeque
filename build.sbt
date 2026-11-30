@@ -2,7 +2,7 @@ import org.typelevel.sbt.tpolecat.DevMode
 import org.typelevel.scalacoptions.ScalacOptions
 
 ThisBuild / organization := "io.github.poofeque"
-ThisBuild / scalaVersion := "3.3.8"
+ThisBuild / scalaVersion := "3.3.9"
 
 // scalac-флаги отдаём sbt-tpolecat. Локально — DevMode (warnings не фатальны),
 // в CI — CiMode (-Werror), если задана переменная окружения SBT_TPOLECAT_CI=1.
@@ -10,6 +10,7 @@ ThisBuild / tpolecatDefaultOptionsMode := DevMode
 
 val V = new {
   val catsEffect = "3.7.1"
+  val connectRpc = "1.0-M07"
   val circe      = "0.14.16"
   val fs2        = "3.14.0"
   val scodec     = "1.2.5"
@@ -35,7 +36,7 @@ lazy val commonSettings = Seq(
 
 lazy val root = project
   .in(file("."))
-  .aggregate(discordClient, app)
+  .aggregate(discordClient, api, app)
   .settings(
     name           := "discord-poofeque",
     publish / skip := true,
@@ -68,18 +69,34 @@ lazy val discordClient = project
     )
   )
 
+/**
+ * Контракт API бота: `.proto` и сгенерированный по ним код (сообщения ScalaPB и сервисы Connect).
+ */
+lazy val api = project
+  .in(file("api"))
+  .enablePlugins(ConnectRpcScalaPlugin)
+  .settings(commonSettings)
+  .settings(
+    name                   := "api",
+    connectRpcScalaVersion := V.connectRpc,
+    // Сгенерированный код не правим, поэтому и его предупреждения не нужны
+    scalacOptions += "-Wconf:src=src_managed/.*:s"
+  )
+
 /** Бот: команды, HTTP, точка входа. */
 lazy val app = project
   .in(file("app"))
-  .dependsOn(discordClient)
+  .dependsOn(discordClient, api)
   .settings(commonSettings)
   .settings(
     name := "app",
     libraryDependencies ++= Seq(
-      "org.http4s"    %% "http4s-ember-server" % V.http4s,
-      "org.http4s"    %% "http4s-dsl"          % V.http4s,
-      "org.http4s"    %% "http4s-circe"        % V.http4s,
-      "ch.qos.logback" % "logback-classic"     % V.logback % Runtime
+      "org.http4s" %% "http4s-ember-server"      % V.http4s,
+      "org.http4s" %% "http4s-dsl"               % V.http4s,
+      "org.http4s" %% "http4s-circe"             % V.http4s,
+      "me.ivovk"   %% "connect-rpc-scala-http4s" % V.connectRpc,
+      // В Compile, а не Runtime: AdminService меняет уровни логгеров через API logback
+      "ch.qos.logback" % "logback-classic" % V.logback
     ),
     Compile / run / fork := true,
     assembly / mainClass := Some("poofeque.Main"),

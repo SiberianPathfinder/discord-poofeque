@@ -8,11 +8,20 @@ import org.http4s.ember.client.EmberClientBuilder
 import org.http4s.ember.server.EmberServerBuilder
 import org.typelevel.log4cats.{Logger, LoggerFactory}
 import org.typelevel.log4cats.slf4j.Slf4jFactory
-import poofeque.bot.{BotConfig, MovieInteraction, MoviePublisher, PingInteraction, PoofequeBot}
+import poofeque.bot.{
+  BotConfig,
+  MovieCandidates,
+  MovieInteraction,
+  MoviePublisher,
+  PingInteraction,
+  PoofequeBot
+}
 import poofeque.bot.discord.LiveDiscordGateway
 import poofeque.discord.gateway.{DiscordGatewayClient, Fs2GatewaySocket}
 import poofeque.discord.rest.{DiscordEndpoints, DiscordRestClient, DiscordRestLog}
 import poofeque.http.Routes
+import poofeque.logging.{LogbackLogLevels, LogLevels}
+import poofeque.rpc.{AdminRpc, MovieRpc}
 import scala.concurrent.duration.{DurationInt, FiniteDuration}
 import sttp.client4.http4s.Http4sBackend
 import sttp.model.Uri
@@ -34,11 +43,15 @@ object Main extends IOApp:
       IO(sys.env).flatMap { env =>
         BotConfig.fromEnv(env) match
           case Left(error)   => logger.error(s"Invalid configuration: $error").as(ExitCode.Error)
-          case Right(config) => start(config)
+          case Right(config) =>
+            LogbackLogLevels.slf4jContext[IO].flatMap {
+              case None          => logger.error("SLF4J is not bound to logback").as(ExitCode.Error)
+              case Some(context) => LogbackLogLevels.create[IO](context).flatMap(start(config, _))
+            }
       }
     }
 
-  private def start(config: BotConfig)(using Logger[IO]): IO[ExitCode] =
+  private def start(config: BotConfig, levels: LogLevels[IO])(using Logger[IO]): IO[ExitCode] =
     EmberClientBuilder.default[IO].build.use { client =>
       for
         random        <- Random.scalaUtilRandom[IO]
@@ -68,8 +81,15 @@ object Main extends IOApp:
         code <- created match
           case Left(error) => Logger[IO].error(s"Bot setup failed: $error").as(ExitCode.Error)
           case Right(bot)  =>
-            val httpApp = Routes.httpApp(publisher, config.guildId, config.movie, Logger[IO])
-            serve(bot.run, httpApp)
+            val movie = MovieRpc[IO](
+              publisher,
+              MovieCandidates[IO](gateway, Logger[IO]),
+              config.guildId,
+              config.movie
+            )
+            Routes
+              .httpApp(movie, AdminRpc[IO](levels), Logger[IO])
+              .use(serve(bot.run, _))
       yield code
     }
 
