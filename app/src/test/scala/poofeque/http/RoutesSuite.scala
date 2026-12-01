@@ -9,6 +9,7 @@ import org.http4s.circe.CirceEntityCodec.*
 import org.http4s.implicits.*
 import org.http4s.{HttpApp, Method, Request, Response, Status, Uri}
 import org.typelevel.log4cats.LoggerFactory
+import org.typelevel.otel4s.metrics.Histogram
 import org.typelevel.log4cats.slf4j.Slf4jFactory
 import poofeque.bot.{MovieCandidates, MovieConfigFixture, MoviePublisher}
 import poofeque.bot.discord.FakeDiscordGateway
@@ -37,7 +38,7 @@ class RoutesSuite extends CatsEffectSuite:
       )
       config = MovieConfigFixture.config
       movie  = MovieRpc[IO](
-        MoviePublisher[IO](gw, random, logger, config),
+        MoviePublisher[IO](gw, random, logger, config, Histogram.noop),
         MovieCandidates[IO](gw, logger),
         "123",
         config

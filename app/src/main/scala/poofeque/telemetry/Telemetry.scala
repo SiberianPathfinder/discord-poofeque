@@ -1,4 +1,4 @@
-package poofeque.logging
+package poofeque.telemetry
 
 import cats.effect.{Resource, Sync}
 import io.opentelemetry.instrumentation.logback.appender.v1_0.OpenTelemetryAppender
@@ -8,7 +8,8 @@ import scala.jdk.CollectionConverters.*
 
 /**
  * OpenTelemetry SDK бота. Настраивается стандартными переменными `OTEL_*`, без них ничего не
- * отправляет. Логи logback попадают в SDK через `OpenTelemetryAppender` из `logback.xml`.
+ * отправляет. Логи logback попадают в SDK через `OpenTelemetryAppender` из `logback.xml`, метрики
+ * пишутся через otel4s поверх этого же SDK.
  */
 object Telemetry:
 
