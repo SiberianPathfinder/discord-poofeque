@@ -21,6 +21,7 @@ val V = new {
   val munitCE    = "2.2.1"
   val otel       = "1.68.0"
   val otelInstr  = "2.34.0-alpha" // собран против otel 1.68.0
+  val otel4s     = "1.2.0"        // тоже на otel 1.68.0
   val sttp       = "4.0.27"
   val tapir      = "1.13.33"
 }
@@ -65,6 +66,9 @@ lazy val discordClient = project
       "com.softwaremill.sttp.client4" %% "http4s-backend"      % V.sttp,
       "io.circe"                      %% "circe-generic"       % V.circe,
       "io.circe"                      %% "circe-parser"        % V.circe,
+      // Только API метрик: SDK и экспорт настраивает приложение
+      "org.typelevel" %% "otel4s-core-metrics"             % V.otel4s,
+      "org.typelevel" %% "otel4s-oteljava-metrics-testkit" % V.otel4s % Test,
       // Logback живёт в app, а тестам клиента нужен хоть какой-то провайдер SLF4J,
       // иначе SLF4J ругается на его отсутствие
       "org.slf4j" % "slf4j-nop" % V.slf4j % Test
@@ -105,7 +109,12 @@ lazy val app = project
       ("io.opentelemetry"                % "opentelemetry-exporter-otlp"        % V.otel)
         .exclude("io.opentelemetry", "opentelemetry-exporter-sender-okhttp"),
       // OTLP через HttpClient из JDK, а не OkHttp: в jar не попадают OkHttp и Kotlin
-      "io.opentelemetry" % "opentelemetry-exporter-sender-jdk" % V.otel
+      "io.opentelemetry" % "opentelemetry-exporter-sender-jdk" % V.otel,
+      // Метрики: otel4s поверх того же SDK, метрики JVM и рантайма cats-effect
+      "org.typelevel"                   %% "otel4s-oteljava"                 % V.otel4s,
+      "org.typelevel"                   %% "otel4s-instrumentation-metrics"  % V.otel4s,
+      "io.opentelemetry.instrumentation" % "opentelemetry-runtime-telemetry" % V.otelInstr,
+      "org.typelevel"                   %% "otel4s-oteljava-metrics-testkit" % V.otel4s % Test
     ),
     Compile / run / fork := true,
     assembly / mainClass := Some("poofeque.Main"),

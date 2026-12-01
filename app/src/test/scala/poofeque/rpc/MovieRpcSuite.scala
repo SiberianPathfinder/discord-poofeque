@@ -6,6 +6,7 @@ import connectrpc.Code
 import me.ivovk.connect_rpc_scala.ConnectException
 import munit.CatsEffectSuite
 import org.typelevel.log4cats.LoggerFactory
+import org.typelevel.otel4s.metrics.Histogram
 import org.typelevel.log4cats.slf4j.Slf4jFactory
 import poofeque.bot.{MovieCandidates, MovieConfigFixture, MoviePublisher}
 import poofeque.bot.discord.FakeDiscordGateway
@@ -29,7 +30,7 @@ class MovieRpcSuite extends CatsEffectSuite:
       random <- Random.scalaUtilRandom[IO]
       logger <- LoggerFactory[IO].create
     yield MovieRpc[IO](
-      MoviePublisher[IO](gw, random, logger, config),
+      MoviePublisher[IO](gw, random, logger, config, Histogram.noop),
       MovieCandidates[IO](gw, logger),
       "123",
       config

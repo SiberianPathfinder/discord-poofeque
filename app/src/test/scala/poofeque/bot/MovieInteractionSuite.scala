@@ -4,6 +4,7 @@ import cats.effect.IO
 import cats.effect.std.Random
 import munit.CatsEffectSuite
 import org.typelevel.log4cats.LoggerFactory
+import org.typelevel.otel4s.metrics.Histogram
 import org.typelevel.log4cats.slf4j.Slf4jFactory
 import poofeque.bot.discord.FakeDiscordGateway
 import poofeque.discord.{
@@ -41,7 +42,7 @@ class MovieInteractionSuite extends CatsEffectSuite:
       logger <- LoggerFactory[IO].create
     yield new MovieInteraction[IO](
       gw,
-      new MoviePublisher[IO](gw, random, logger, config),
+      new MoviePublisher[IO](gw, random, logger, config, Histogram.noop),
       logger,
       config
     )

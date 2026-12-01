@@ -5,11 +5,15 @@ import cats.effect.std.Random
 import munit.CatsEffectSuite
 import org.typelevel.log4cats.LoggerFactory
 import org.typelevel.log4cats.slf4j.Slf4jFactory
+import org.typelevel.otel4s.metrics.Meter
+import org.typelevel.otel4s.oteljava.testkit.metrics.MetricsTestkit
+import poofeque.discord.Metrics
 import poofeque.discord.{Inbound, Interaction}
 
 class DiscordGatewayClientSuite extends CatsEffectSuite:
 
   private given LoggerFactory[IO] = Slf4jFactory.create[IO]
+  private given Meter[IO]         = Meter.noop[IO]
 
   private val fatal = GatewayFrame.Closed(4004)
 
@@ -102,4 +106,25 @@ class DiscordGatewayClientSuite extends CatsEffectSuite:
       ),
       """{"t":"INTERACTION_CREATE","d":{"id":"77", "token":"<redacted>"}}"""
     )
+  }
+
+  test("counts closed connections by outcome") {
+    MetricsTestkit.inMemory[IO]().use { testkit =>
+      for
+        meter <- testkit.meterProvider.get("test")
+        fake <- FakeGateway.create(List(List(hello, GatewayFrame.Closed(4000)), List(hello, fatal)))
+        c    <- Random.scalaUtilRandom[IO].flatMap { random =>
+          given Meter[IO] = meter
+          DiscordGatewayClient.create[IO](fake.open, "tok", IO.unit, random)
+        }
+        _       <- c.interactions.compile.drain
+        metrics <- testkit.collectMetrics
+      yield assertEquals(
+        Metrics.sums(metrics, "discord.gateway.disconnects"),
+        Map(
+          Map("discord.gateway.outcome" -> "resume") -> 1L,
+          Map("discord.gateway.outcome" -> "fatal")  -> 1L
+        )
+      )
+    }
   }

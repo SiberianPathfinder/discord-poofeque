@@ -5,6 +5,7 @@ import cats.effect.std.Random
 import munit.CatsEffectSuite
 import org.typelevel.log4cats.LoggerFactory
 import org.typelevel.log4cats.slf4j.Slf4jFactory
+import org.typelevel.otel4s.metrics.Meter
 import poofeque.discord.ForumThread
 import poofeque.discord.gateway.{DiscordGatewayClient, GatewaySocket}
 import poofeque.discord.rest.{DiscordEndpoints, DiscordRestClient}
@@ -16,6 +17,7 @@ import cats.effect.Resource
 class LiveDiscordGatewaySuite extends CatsEffectSuite:
 
   private given LoggerFactory[IO] = Slf4jFactory.create[IO]
+  private given Meter[IO]         = Meter.noop[IO]
 
   private val botToken = "tok"
   private val baseUri  = Uri.unsafeParse(DiscordEndpoints.baseUrl)

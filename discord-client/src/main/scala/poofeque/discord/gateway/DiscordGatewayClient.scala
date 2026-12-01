@@ -12,6 +12,7 @@ import io.circe.parser.decode
 import java.util.concurrent.TimeUnit
 import org.http4s.Uri
 import org.typelevel.log4cats.{Logger, LoggerFactory}
+import org.typelevel.otel4s.metrics.Meter
 import poofeque.discord.Inbound
 import scala.concurrent.duration.FiniteDuration
 import scala.util.matching.Regex
@@ -27,12 +28,15 @@ private enum Outcome:
   /** Ошибка, которую переподключение не исправит: неверный токен или intents. */
   case Fatal(code: Int)
 
-/** Соединение на время одной попытки: транспорт, supervisor для heartbeat и итог. */
+/**
+ * Соединение на время одной попытки: транспорт, supervisor для heartbeat и итог. `pending` — момент
+ * отправки неподтверждённого heartbeat по монотонным часам, `None`, если ACK уже пришёл.
+ */
 final private case class Connection[F[_]](
     socket: GatewaySocket[F],
     supervisor: Supervisor[F],
     end: Deferred[F, Outcome],
-    acked: Ref[F, Boolean]
+    pending: Ref[F, Option[FiniteDuration]]
 )
 
 /**
@@ -45,7 +49,8 @@ final class DiscordGatewayClient[F[_]: Temporal] private (
     reconnectDelay: F[Unit],
     state: Ref[F, SessionState],
     queue: Queue[F, Option[Inbound]],
-    random: Random[F]
+    random: Random[F],
+    metrics: GatewayMetrics[F]
 )(using logger: Logger[F]):
 
   /**
@@ -61,8 +66,9 @@ final class DiscordGatewayClient[F[_]: Temporal] private (
   private def run: F[Unit] =
     state.get
       .flatMap(s => connectOnce(gatewayUri(s)))
+      .flatTap(metrics.disconnected)
       .handleErrorWith(e =>
-        logger.error(e)("Gateway connection failed").as[Outcome](Outcome.Resume)
+        logger.error(e)("Gateway connection failed") >> metrics.failed.as[Outcome](Outcome.Resume)
       )
       .flatMap {
         case Outcome.Resume      => reconnectDelay >> run
@@ -75,9 +81,9 @@ final class DiscordGatewayClient[F[_]: Temporal] private (
   private def connectOnce(uri: Uri): F[Outcome] =
     open(uri).use { socket =>
       Deferred[F, Outcome].flatMap { end =>
-        Ref.of[F, Boolean](true).flatMap { acked =>
+        Ref.of[F, Option[FiniteDuration]](None).flatMap { pending =>
           Supervisor[F].use { supervisor =>
-            val conn = Connection(logged(socket), supervisor, end, acked)
+            val conn = Connection(logged(socket), supervisor, end, pending)
             readFrames(conn).background.use(_ => end.get)
           }
         }
@@ -121,7 +127,7 @@ final class DiscordGatewayClient[F[_]: Temporal] private (
       case GatewayOp.Dispatch  => onDispatch(payload)
       case GatewayOp.Heartbeat =>
         state.get.flatMap(s => conn.socket.send(GatewayFrames.heartbeat(s.seq)))
-      case GatewayOp.HeartbeatAck   => conn.acked.set(true)
+      case GatewayOp.HeartbeatAck   => onHeartbeatAck(conn)
       case GatewayOp.Reconnect      => conn.end.complete(Outcome.Resume).void
       case GatewayOp.InvalidSession =>
         val resumable = payload.d.flatMap(_.asBoolean).getOrElse(false)
@@ -151,16 +157,25 @@ final class DiscordGatewayClient[F[_]: Temporal] private (
     val period = FiniteDuration(intervalMs, TimeUnit.MILLISECONDS)
 
     def beat: F[Unit] =
-      conn.acked.getAndSet(false).flatMap {
-        case true =>
+      Temporal[F].monotonic.flatMap(now => conn.pending.getAndSet(Some(now))).flatMap {
+        case None =>
           state.get.flatMap(s => conn.socket.send(GatewayFrames.heartbeat(s.seq))) >>
             Temporal[F].sleep(period) >> beat
-        case false =>
+        case Some(_) =>
           logger.warn("Heartbeat was not acknowledged, reconnecting") >>
             conn.end.complete(Outcome.Resume).void
       }
 
     random.nextDouble.flatMap(j => Temporal[F].sleep(period * j)) >> beat
+
+  /** ACK закрывает ожидание. Время от heartbeat до ACK — задержка до Discord. */
+  private def onHeartbeatAck(conn: Connection[F]): F[Unit] =
+    Temporal[F].monotonic.flatMap { now =>
+      conn.pending.getAndSet(None).flatMap {
+        case Some(sent) => metrics.heartbeatAcknowledged(now - sent)
+        case None       => Temporal[F].unit
+      }
+    }
 
   private def onDispatch(payload: GatewayPayload): F[Unit] =
     state.update(s => payload.s.fold(s)(seq => s.copy(seq = Some(seq)))) >>
@@ -217,12 +232,14 @@ object DiscordGatewayClient:
       token: String,
       reconnectDelay: F[Unit],
       random: Random[F]
-  )(using loggers: LoggerFactory[F]): F[DiscordGatewayClient[F]] =
+  )(using loggers: LoggerFactory[F], meter: Meter[F]): F[DiscordGatewayClient[F]] =
     for
-      logger <- loggers.create
-      state  <- Ref.of[F, SessionState](SessionState.empty)
-      queue  <- Queue.unbounded[F, Option[Inbound]]
-    yield new DiscordGatewayClient[F](open, token, reconnectDelay, state, queue, random)(using
+      logger  <- loggers.create
+      state   <- Ref.of[F, SessionState](SessionState.empty)
+      queue   <- Queue.unbounded[F, Option[Inbound]]
+      metrics <- GatewayMetrics.create[F]
+    yield new DiscordGatewayClient[F](open, token, reconnectDelay, state, queue, random, metrics)(
+      using
       Temporal[F],
       logger
     )

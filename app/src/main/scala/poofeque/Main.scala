@@ -2,12 +2,15 @@ package poofeque
 
 import cats.effect.std.Random
 import cats.effect.{ExitCode, IO, IOApp}
+import cats.syntax.apply.*
 import com.comcast.ip4s.*
 import org.http4s.HttpApp
 import org.http4s.ember.client.EmberClientBuilder
 import org.http4s.ember.server.EmberServerBuilder
 import org.typelevel.log4cats.{Logger, LoggerFactory}
 import org.typelevel.log4cats.slf4j.Slf4jFactory
+import org.typelevel.otel4s.metrics.{Meter, MeterProvider}
+import org.typelevel.otel4s.oteljava.OtelJava
 import poofeque.bot.{
   BotConfig,
   MovieCandidates,
@@ -18,10 +21,16 @@ import poofeque.bot.{
 }
 import poofeque.bot.discord.LiveDiscordGateway
 import poofeque.discord.gateway.{DiscordGatewayClient, Fs2GatewaySocket}
-import poofeque.discord.rest.{DiscordEndpoints, DiscordRestClient, DiscordRestLog}
+import poofeque.discord.rest.{
+  DiscordEndpoints,
+  DiscordRestClient,
+  DiscordRestLog,
+  DiscordRestMetrics
+}
 import poofeque.http.Routes
-import poofeque.logging.{LogbackLogLevels, LogLevels, Telemetry}
+import poofeque.logging.{LogbackLogLevels, LogLevels}
 import poofeque.rpc.{AdminRpc, MovieRpc}
+import poofeque.telemetry.{RuntimeMetrics, Telemetry}
 import scala.concurrent.duration.{DurationInt, FiniteDuration}
 import sttp.client4.http4s.Http4sBackend
 import sttp.model.Uri
@@ -37,11 +46,20 @@ object Main extends IOApp:
 
   private val ReconnectDelay: FiniteDuration = 5.seconds
 
-  // SDK закрывается последним: в OTLP уходят и логи остановки
+  // SDK закрывается последним: в OTLP уходят и логи, и метрики остановки
   def run(args: List[String]): IO[ExitCode] =
-    Telemetry.sdk[IO].use(_ => LoggerFactory[IO].create.flatMap(configure(using _)))
+    Telemetry.sdk[IO].use { sdk =>
+      OtelJava.fromJOpenTelemetry[IO](sdk).flatMap { otel =>
+        given MeterProvider[IO] = otel.meterProvider
+        RuntimeMetrics.register[IO](sdk, runtime.metrics).surround {
+          (LoggerFactory[IO].create, otel.meterProvider.get("poofeque")).flatMapN {
+            (logger, meter) => configure(using logger, meter)
+          }
+        }
+      }
+    }
 
-  private def configure(using logger: Logger[IO]): IO[ExitCode] =
+  private def configure(using logger: Logger[IO], meter: Meter[IO]): IO[ExitCode] =
     IO(sys.env).flatMap { env =>
       BotConfig.fromEnv(env) match
         case Left(error)   => logger.error(s"Invalid configuration: $error").as(ExitCode.Error)
@@ -52,7 +70,10 @@ object Main extends IOApp:
           }
     }
 
-  private def start(config: BotConfig, levels: LogLevels[IO])(using Logger[IO]): IO[ExitCode] =
+  private def start(config: BotConfig, levels: LogLevels[IO])(using
+      Logger[IO],
+      Meter[IO]
+  ): IO[ExitCode] =
     EmberClientBuilder.default[IO].build.use { client =>
       for
         random        <- Random.scalaUtilRandom[IO]
@@ -62,14 +83,15 @@ object Main extends IOApp:
           IO.sleep(ReconnectDelay),
           random
         )
-        restClient <- DiscordRestLog[IO](client)
+        restClient <- DiscordRestMetrics[IO](client).flatMap(DiscordRestLog[IO](_))
         rest = DiscordRestClient[IO](
           Http4sBackend.usingClient[IO](restClient),
           config.token,
           Uri.unsafeParse(DiscordEndpoints.baseUrl)
         )
-        gateway   = LiveDiscordGateway[IO](rest, config.applicationId, gatewayClient)
-        publisher = MoviePublisher[IO](gateway, random, Logger[IO], config.movie)
+        gateway = LiveDiscordGateway[IO](rest, config.applicationId, gatewayClient)
+        drawDuration <- MoviePublisher.durationHistogram[IO]
+        publisher = MoviePublisher[IO](gateway, random, Logger[IO], config.movie, drawDuration)
         created <- PoofequeBot
           .create[IO](
             gateway,
