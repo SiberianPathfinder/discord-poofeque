@@ -148,6 +148,9 @@ lazy val integration = project
   .dependsOn(app)
   .settings(commonSettings)
   .settings(
-    name                                       := "integration",
-    libraryDependencies += "org.testcontainers" % "testcontainers" % V.testcontainers % Test
+    name := "integration",
+    libraryDependencies ++= Seq(
+      "org.testcontainers" % "testcontainers"                  % V.testcontainers % Test,
+      "org.typelevel"     %% "otel4s-oteljava-metrics-testkit" % V.otel4s         % Test
+    )
   )

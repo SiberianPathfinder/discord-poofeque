@@ -8,7 +8,7 @@ import skunk.implicits.*
 
 class MigrationsSuite extends CatsEffectSuite:
 
-  private val db = ResourceSuiteLocalFixture("postgres", Postgres.empty)
+  private val db = ResourceSuiteLocalFixture("postgres", Postgres.empty())
 
   override def munitFixtures: Seq[AnyFixture[?]] = List(db)
 

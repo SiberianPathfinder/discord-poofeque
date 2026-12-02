@@ -41,7 +41,7 @@ final class Migrations[F[_]: Sync](migrations: List[Migration], logger: Logger[F
         .through(fs2.text.utf8.decode)
         .compile
         .string
-      _ <- session.executeDiscard(sql"#$script".command)
+      _ <- session.executeDiscard(sql"#$script".command.withQuerySummary("migration script"))
       _ <- session.execute(Migrations.Insert)((migration.version, migration.name))
       _ <- logger.info(s"db: applied ${migration.resource}")
     yield ()
@@ -55,16 +55,18 @@ object Migrations:
 
   private val Lock: Command[Void] =
     sql"select pg_advisory_xact_lock(hashtext('poofeque.migrations'))".command
+      .withQuerySummary("lock migrations")
 
   private val CreateTable: Command[Void] =
     sql"""create table if not exists schema_migrations (
             version    integer primary key,
             name       text not null,
             applied_at timestamptz not null default now()
-          )""".command
+          )""".command.withQuerySummary("create schema_migrations")
 
   private val Applied: Query[Void, Int] =
-    sql"select version from schema_migrations".query(int4)
+    sql"select version from schema_migrations".query(int4).withQuerySummary("select migrations")
 
   private val Insert: Command[(Int, String)] =
     sql"insert into schema_migrations (version, name) values ($int4, $text)".command
+      .withQuerySummary("insert migration")

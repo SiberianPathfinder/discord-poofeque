@@ -62,7 +62,7 @@ curl -s localhost:8080/poofeque.v1.AdminService/SetLogLevel \
 | `discord.gateway.heartbeat.latency` | гистограмма, с | — |
 | `discord.gateway.disconnects` | счётчик | `discord.gateway.outcome`: `resume`, `reidentify`, `fatal`, `error` |
 | `poofeque.movie.draw.duration` | гистограмма, с | `outcome`: `published`, `no_films`, `retag_failed`, `error` |
-| `db.client.operation.duration` | гистограмма, с | semconv БД от skunk: `db.system.name`, операция и таблица запроса, `error.type` |
+| `db.client.operation.duration` | гистограмма, с | запросы к Postgres, semconv БД от skunk: `db.query.summary` (подпись запроса в коде, например `upsert movies`; у BEGIN, COMMIT и сброса сессии пула её нет), `skunk.operation.name`, `error.type` (SQLSTATE) |
 
 ```sh
 # Логи в локальный VictoriaLogs (интерфейс — http://localhost:9428/select/vmui),
