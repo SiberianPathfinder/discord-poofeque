@@ -15,13 +15,16 @@ import org.typelevel.otel4s.metrics.{BucketBoundaries, Histogram, Meter}
 import poofeque.bot.discord.DiscordGateway
 
 /**
- * Сценарий `/movie`: выбирает фильм из постов форума с тегом, заменяет тег его треда и публикует
- * анонс киновочинга. Его вызывают и slash-команда, и `MovieService.Draw`.
+ * Сценарий `/movie`: выбирает фильм из [[MovieCandidates]] под тегом, заменяет тег его треда,
+ * записывает киновочинг в историю и публикует анонс. Его вызывают и slash-команда, и
+ * `MovieService.Draw`.
  *
  * Длительность каждого розыгрыша пишется в `duration` с исходом в атрибуте `outcome`.
  */
 final class MoviePublisher[F[_]: MonadThrow: Clock](
     gateway: DiscordGateway[F],
+    candidates: MovieCandidates[F],
+    store: MovieStore[F],
     random: Random[F],
     logger: Logger[F],
     config: MovieConfig,
@@ -36,35 +39,38 @@ final class MoviePublisher[F[_]: MonadThrow: Clock](
     }
 
   private def run(input: MovieInput): F[MovieOutcome] =
-    draw(input.forumId, input.guildId, input.tagId).flatMap {
-      case None        => MovieOutcome.NoFilms.pure[F]
-      case Some(movie) =>
-        gateway.setThreadTags(movie.threadId, List(input.replacementTagId)).attempt.flatMap {
-          case Right(_) =>
-            gateway
-              .postMessage(
-                input.channelId,
-                MoviePublisher.announcement(config, input.guildId, movie.threadId)
-              )
-              .as(MovieOutcome.Published(movie))
-          case Left(error) =>
-            logger
-              .error(error)(s"movie: cannot retag thread ${movie.threadId}")
-              .as(MovieOutcome.RetagFailed(movie))
-        }
-    }
-
-  private val candidates = MovieCandidates[F](gateway, logger)
-
-  private def draw(forumId: String, guildId: String, tagId: String): F[Option[MovieChance]] =
     for
-      chances <- candidates.chances(guildId, forumId, tagId)
+      chances <- candidates.chances(input.tagId)
       point   <- random.nextDouble
-    yield MovieDraw.pick(chances, point)
+      outcome <- MovieDraw.pick(chances, point) match
+        case None        => MovieOutcome.NoFilms.pure[F]
+        case Some(movie) => publish(input, movie, chances)
+    yield outcome
+
+  /** История пишется до анонса: если БД недоступна, анонса без записи не будет. */
+  private def publish(
+      input: MovieInput,
+      movie: MovieChance,
+      chances: List[MovieChance]
+  ): F[MovieOutcome] =
+    gateway.setThreadTags(movie.threadId, List(input.replacementTagId)).attempt.flatMap {
+      case Right(_) =>
+        store.record(Cinemawatching(input.tagId, movie, chances, input.replacementTagId)) >>
+          gateway
+            .postMessage(
+              input.channelId,
+              MoviePublisher.announcement(config, input.guildId, movie.threadId)
+            )
+            .as(MovieOutcome.Published(movie))
+      case Left(error) =>
+        logger
+          .error(error)(s"movie: cannot retag thread ${movie.threadId}")
+          .as(MovieOutcome.RetagFailed(movie))
+    }
 
 object MoviePublisher:
 
-  /** Розыгрыш читает форум и правит Discord: от долей секунды до десятков секунд. */
+  /** Розыгрыш читает БД и правит Discord: обычно доли секунды, при лимитах Discord дольше. */
   private val Buckets: BucketBoundaries =
     BucketBoundaries(0.1, 0.25, 0.5, 1, 2, 3, 5, 7.5, 10, 15, 20, 30, 60)
 

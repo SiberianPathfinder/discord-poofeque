@@ -16,7 +16,8 @@ import poofeque.discord.rest.DiscordApiError
 
 /**
  * Фейк для тестов: отдаёт заданные вызовы и запросы подсказок, записывает регистрации и ответы.
- * Треды, реакции и теги берутся из переданных значений, посты записываются.
+ * Треды, реакции и теги берутся из переданных значений, посты записываются. Сообщения нет, если для
+ * него не задано число реакций.
  */
 final class FakeDiscordGateway private (
     input: List[Interaction],
@@ -56,10 +57,8 @@ final class FakeDiscordGateway private (
   def forumThreads(guildId: String, forumId: String): IO[List[ForumThread]] =
     IO.pure(threads)
 
-  def messageReactions(channelId: String, messageId: String): IO[Int] =
-    reactions.get(messageId) match
-      case Some(count) => IO.pure(count)
-      case None        => IO.raiseError(DiscordApiError.Rejected(404, s"no message $messageId"))
+  def messageReactions(channelId: String, messageId: String): IO[Option[Int]] =
+    IO.pure(reactions.get(messageId))
 
   def postMessage(channelId: String, content: String): IO[Unit] =
     posts.update(_ :+ (channelId -> content))

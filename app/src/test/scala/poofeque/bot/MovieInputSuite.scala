@@ -24,13 +24,7 @@ class MovieInputSuite extends FunSuite:
     assertEquals(
       MovieInput.fromOptions("123", defaults, Map(MovieInput.Tag -> "200")),
       Right(
-        MovieInput(
-          "123",
-          defaults.forumId,
-          "200",
-          defaults.channelId,
-          defaults.replacementTagId
-        )
+        MovieInput("123", "200", defaults.channelId, defaults.replacementTagId)
       )
     )
   }
@@ -38,12 +32,11 @@ class MovieInputSuite extends FunSuite:
   test("given options override the defaults") {
     val options = Map(
       MovieInput.Tag            -> "200",
-      MovieInput.Forum          -> "301",
       MovieInput.Channel        -> "302",
       MovieInput.ReplacementTag -> "303"
     )
     assertEquals(
       MovieInput.fromOptions("123", defaults, options),
-      Right(MovieInput("123", "301", "200", "302", "303"))
+      Right(MovieInput("123", "200", "302", "303"))
     )
   }

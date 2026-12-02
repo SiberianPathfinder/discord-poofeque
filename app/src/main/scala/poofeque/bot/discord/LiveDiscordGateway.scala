@@ -2,9 +2,11 @@ package poofeque.bot.discord
 
 import cats.MonadThrow
 import cats.syntax.applicative.*
+import cats.syntax.applicativeError.*
 import cats.syntax.eq.*
 import cats.syntax.flatMap.*
 import cats.syntax.functor.*
+import cats.syntax.option.*
 import fs2.Stream
 import poofeque.discord.{
   AutocompleteRequest,
@@ -78,10 +80,14 @@ final class LiveDiscordGateway[F[_]: MonadThrow](
       active   <- rest.activeThreads(guildId).flatMap(orRaise)
       archived <- archivedThreads(forumId, None, Nil)
       inForum = (active.threads ++ archived).filter(_.parentId.exists(_ === forumId))
-    yield inForum.distinctBy(_.id).map(t => ForumThread(t.id, t.name, t.appliedTags))
+    yield inForum.distinctBy(_.id).map(t => ForumThread(t.id, t.name, t.ownerId, t.appliedTags))
 
-  def messageReactions(channelId: String, messageId: String): F[Int] =
-    rest.getMessage(channelId, messageId).flatMap(orRaise).map(_.reactionCount)
+  def messageReactions(channelId: String, messageId: String): F[Option[Int]] =
+    rest.getMessage(channelId, messageId).flatMap {
+      case Right(message) => Option(message.reactionCount).pure[F]
+      case Left(DiscordApiError.Rejected(status, _)) if status === NotFound => none[Int].pure[F]
+      case Left(error) => error.raiseError[F, Option[Int]]
+    }
 
   def postMessage(channelId: String, content: String): F[Unit] =
     rest.createMessage(channelId, content).flatMap(orRaise)
@@ -135,3 +141,6 @@ final class LiveDiscordGateway[F[_]: MonadThrow](
     MonadThrow[F].fromEither(result)
 
   private val PageSize = 100
+
+  /** Сообщение удалено: у поста форума так бывает, если автор стёр первое сообщение. */
+  private val NotFound = 404

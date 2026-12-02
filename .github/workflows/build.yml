@@ -43,6 +43,28 @@ jobs:
       - name: Test
         run: sbt -batch test
 
+  integration:
+    name: Integration tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: sbt
+
+      - name: Setup sbt
+        uses: sbt/setup-sbt@v1
+
+      # Docker на GitHub-hosted runner уже есть: Testcontainers поднимает в нём Postgres.
+      - name: Test
+        run: sbt -batch integration/test
+
   proto:
     name: Proto lint, breaking
     runs-on: ubuntu-24.04

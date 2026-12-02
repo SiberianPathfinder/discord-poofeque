@@ -25,7 +25,7 @@ import poofeque.v1.movie.{
   PreviewResponse
 }
 
-/** `MovieService` поверх тех же сценариев, что и `/movie`. Сервер и форум берутся из конфига. */
+/** `MovieService` поверх тех же сценариев, что и `/movie`. Сервер берётся из конфига. */
 final class MovieRpc[F[_]: MonadThrow](
     publisher: MoviePublisher[F],
     candidates: MovieCandidates[F],
@@ -47,7 +47,7 @@ final class MovieRpc[F[_]: MonadThrow](
 
   def preview(request: PreviewRequest): F[PreviewResponse] =
     input(Map(MovieInput.Tag -> request.tagId))
-      .flatMap(i => candidates.chances(i.guildId, i.forumId, i.tagId))
+      .flatMap(i => candidates.chances(i.tagId))
       .map(chances => PreviewResponse(chances.map(MovieRpc.movie)))
 
   private def input(options: Map[String, String]): F[MovieInput] =
