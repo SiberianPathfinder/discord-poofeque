@@ -10,22 +10,70 @@ class MovieTrialSuite extends FunSuite:
   private val brazil = MoviePost("3", "Brazil", "703", "user703", Nil, 1)
   private val heat   = MoviePost("4", "Heat", "704", "user704", Nil, 0)
 
-  test("pick removes the chosen film and returns the chances before the pick") {
-    val (pool, picked) = MovieTrial.pick(0.9).run(List(alien, brazil)).value
-    val chances        = MovieDraw.chances(List(alien, brazil))
-    assertEquals(picked, TrialPick(chances.find(_.threadId === "3"), chances))
-    assertEquals(pool, List(alien))
+  private def simple(pool: List[MoviePost]) = TrialState.loaded(TrialStrategy.Simple, pool)
+
+  private def authors(pool: List[MoviePost]) =
+    TrialState.loaded(TrialStrategy.Authors(0.5), pool)
+
+  private def by(author: String, id: String) = MoviePost(id, id, author, author, Nil, 0)
+
+  test("simple: pick removes the chosen film and returns the chances before the pick") {
+    val (state, picked) = MovieTrial.pick(0.9).run(simple(List(alien, brazil))).value
+    val chances         = MovieDraw.chances(List(alien, brazil))
+    assertEquals(picked.movie, chances.find(_.threadId === "3"))
+    assertEquals(picked.candidates, chances)
+    assertEquals(
+      picked.authors,
+      List(AuthorChance("701", "user701", 0, 0.75), AuthorChance("703", "user703", 0, 0.25))
+    )
+    assertEquals(state.pool, List(alien))
   }
 
-  test("chances are recalculated for the rest of the pool") {
-    val picks = List.fill(3)(MovieTrial.pick(0.0)).sequence.runA(List(alien, brazil)).value
+  test("simple: chances are recalculated for the rest of the pool") {
+    val picks =
+      List.fill(3)(MovieTrial.pick(0.0)).sequence.runA(simple(List(alien, brazil))).value
     assertEquals(picks.map(_.movie.map(_.title)), List(Some("Alien"), Some("Brazil"), None))
     assertEquals(picks(1).candidates.map(_.chance), List(1.0))
     assertEquals(picks(2).candidates, Nil)
   }
 
-  test("films without reactions are never picked and stay in the pool") {
-    val (pool, picked) = MovieTrial.pick(0.5).run(List(heat)).value
-    assertEquals(picked, TrialPick(None, MovieDraw.chances(List(heat))))
-    assertEquals(pool, List(heat))
+  test("simple: films without reactions are never picked and stay in the pool") {
+    val start           = simple(List(heat))
+    val (state, picked) = MovieTrial.pick(0.5).run(start).value
+    assertEquals(picked.movie, None)
+    assertEquals(state, start)
+  }
+
+  test("authors: a picked author loses weight until every author is picked in the round") {
+    val pool = List(by("x", "X1"), by("x", "X2"), by("y", "Y1"), by("y", "Y2"), by("y", "Y3"))
+    val run  = List(MovieTrial.pick(0.0), MovieTrial.pick(0.99), MovieTrial.pick(0.0)).sequence
+    val (state, picks) = run.run(authors(pool)).value
+
+    assertEquals(picks.map(_.movie.map(_.threadId)), List(Some("X1"), Some("Y3"), Some("X2")))
+    assertEquals(picks.map(_.round), List(1, 1, 2))
+    // Второй выбор: x уже выбран, его вес 0.5 против 1 у y
+    assertEquals(picks(1).authors.map(a => (a.authorId, a.picks)), List("y" -> 0, "x" -> 1))
+    assertEqualsDouble(picks(1).authors.map(_.chance).head, 2.0 / 3, 1e-9)
+    // После Y3 выбраны оба автора: круг 2, счётчики обнулены
+    assertEquals(picks(2).authors.map(_.picks), List(0, 0))
+    // X2 — последний фильм x: автор уходит из пула и из счётчиков
+    assertEquals(state.picks, Map.empty[String, Int])
+    assertEquals(state.round, 2)
+  }
+
+  test("authors: an author without films left drops out of the counters") {
+    val start           = authors(List(by("x", "X1"), by("y", "Y1"), by("y", "Y2")))
+    val (state, picked) = MovieTrial.pick(0.0).run(start).value
+    assertEquals(picked.movie.map(_.threadId), Some("X1"))
+    assertEquals(state.picks, Map.empty)
+    assertEquals(state.round, 1)
+
+    val (next, _) = MovieTrial.pick(0.0).run(state).value
+    assertEquals(next.round, 2)
+  }
+
+  test("authors: films without reactions are picked too") {
+    val (state, picked) = MovieTrial.pick(0.5).run(authors(List(heat))).value
+    assertEquals(picked.movie.map(_.threadId), Some("4"))
+    assertEquals(state.pool, Nil)
   }

@@ -51,3 +51,47 @@ object MovieDraw:
     val target = (point * total).toInt
     val ends   = chances.scanLeft(0)(_ + _.reactions).tail
     ends.zip(chances).find { case (end, _) => target < end }.map(_._2)
+
+  /**
+   * Шансы стратегии `authors`: сначала выбирается автор, потом его фильм. Автор, которого в текущем
+   * круге выбрали `m` раз (`picks`, нет в карте — 0), весит `decay^m`. Фильм внутри автора весит
+   * `реакции + 1`, так что фильмы без реакций тоже участвуют. Порядок — как в [[chances]].
+   */
+  def authorChances(
+      posts: List[MoviePost],
+      picks: Map[String, Int],
+      decay: Double
+  ): List[MovieChance] =
+    val authors = posts.groupBy(_.authorId).toList.map { (author, own) =>
+      own -> math.pow(decay, picks.getOrElse(author, 0).toDouble)
+    }
+    val total = authors.map(_._2).sum
+    authors
+      .flatMap { (own, weight) =>
+        val films = own.map(_.reactions + 1).sum
+        own.map { post =>
+          val chance =
+            if total === 0.0 then 0.0 else weight / total * (post.reactions + 1) / films
+          MovieChance(
+            post.threadId,
+            post.title,
+            post.authorId,
+            post.authorName,
+            post.reactions,
+            chance
+          )
+        }
+      }
+      .sortBy(c => (-c.chance, c.title))
+
+  /**
+   * Выбор по готовым шансам, `point` из [0, 1). Фильмы с нулевым шансом не выбираются. Если из-за
+   * округления сумма шансов не дотянула до `point`, берётся последний фильм с ненулевым шансом.
+   */
+  def pickByChance(chances: List[MovieChance], point: Double): Option[MovieChance] =
+    val possible = chances.filter(_.chance > 0)
+    val ends     = possible.scanLeft(0.0)(_ + _.chance).tail
+    ends
+      .zip(possible)
+      .collectFirst { case (end, c) if point < end => c }
+      .orElse(possible.lastOption)

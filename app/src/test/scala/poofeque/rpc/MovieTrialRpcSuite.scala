@@ -7,7 +7,7 @@ import me.ivovk.connect_rpc_scala.ConnectException
 import munit.CatsEffectSuite
 import poofeque.bot.{InMemoryMovieStore, MovieFixture, MoviePost}
 import poofeque.v1.movie.Movie
-import poofeque.v1.movie_trial.{LoadRequest, PickRequest, VoidRequest}
+import poofeque.v1.movie_trial.{Author, AuthorsStrategy, LoadRequest, PickRequest, VoidRequest}
 
 class MovieTrialRpcSuite extends CatsEffectSuite:
 
@@ -77,5 +77,44 @@ class MovieTrialRpcSuite extends CatsEffectSuite:
     trial { (_, rpc) =>
       for result <- rpc.load(LoadRequest(" ")).attempt
       yield assertEquals(result, Left(ConnectException(Code.InvalidArgument, "tag_id is required")))
+    }
+  }
+
+  test("load with the authors strategy returns authors with equal chances") {
+    trial { (_, rpc) =>
+      for resp <- rpc.load(LoadRequest(tag).withAuthors(AuthorsStrategy()))
+      yield
+        assertEquals(resp.movies.map(_.chance), List(0.5, 0.5))
+        assertEquals(
+          resp.authors,
+          List(Author("701", "user701", 0, 0.5), Author("703", "user703", 0, 0.5))
+        )
+    }
+  }
+
+  test("pick under the authors strategy takes both authors in turn") {
+    trial { (_, rpc) =>
+      for
+        _      <- rpc.load(LoadRequest(tag).withAuthors(AuthorsStrategy()))
+        first  <- rpc.pick(PickRequest())
+        second <- rpc.pick(PickRequest())
+        third  <- rpc.pick(PickRequest())
+      yield
+        assertEquals(first.authors.map(_.chance), List(0.5, 0.5))
+        // У каждого автора один фильм: выбранный автор уходит из пула вместе с ним
+        assertEquals(second.authors.map(_.chance), List(1.0))
+        assertEquals(second.round, 1)
+        assertNotEquals(first.movie.map(_.authorId), second.movie.map(_.authorId))
+        assertEquals(third.movie, None)
+    }
+  }
+
+  test("load rejects decay outside [0, 1]") {
+    trial { (_, rpc) =>
+      for result <- rpc.load(LoadRequest(tag).withAuthors(AuthorsStrategy(Some(1.5)))).attempt
+      yield assertEquals(
+        result,
+        Left(ConnectException(Code.InvalidArgument, "decay must be between 0 and 1"))
+      )
     }
   }
