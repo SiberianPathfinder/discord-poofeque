@@ -77,3 +77,31 @@ class MovieTrialSuite extends FunSuite:
     assertEquals(picked.movie.map(_.threadId), Some("4"))
     assertEquals(state.pool, Nil)
   }
+
+  test("authors: equal authors get exactly equal chances and are ordered by name") {
+    // Разное число фильмов и реакций: сумма шансов фильмов дала бы хвосты вроде 0.20000000000000007
+    val pool = List(
+      MoviePost("k1", "K1", "k", "kateko", Nil, 2),
+      MoviePost("k2", "K2", "k", "kateko", Nil, 2),
+      MoviePost("d1", "D1", "d", "dante", Nil, 0),
+      MoviePost("d2", "D2", "d", "dante", Nil, 1),
+      MoviePost("d3", "D3", "d", "dante", Nil, 2),
+      MoviePost("d4", "D4", "d", "dante", Nil, 2),
+      MoviePost("b1", "B1", "b", "barebusheck", Nil, 0),
+      MoviePost("i1", "I1", "i", "dikior", Nil, 3),
+      MoviePost("s1", "S1", "s", "sibpathfinder", Nil, 0)
+    )
+    val listed = MovieTrial.authors(authors(pool))
+    assertEquals(
+      listed.map(a => (a.authorName, a.chance)),
+      List("barebusheck", "dante", "dikior", "kateko", "sibpathfinder").map(_ -> 0.2)
+    )
+  }
+
+  test("simple: author chance is the share of their reactions") {
+    val pool = List(alien, brazil, alien.copy(threadId = "5", reactions = 4))
+    assertEquals(
+      MovieTrial.authors(simple(pool)).map(a => (a.authorId, a.chance)),
+      List("701" -> 0.875, "703" -> 0.125)
+    )
+  }

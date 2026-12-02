@@ -40,7 +40,7 @@ final class MovieTrialRpc[F[_]: MonadThrow](
           val chances = MovieTrial.chances(loaded)
           LoadResponse(
             chances.map(MovieRpc.movie),
-            MovieTrial.authors(loaded, chances).map(MovieTrialRpc.author)
+            MovieTrial.authors(loaded).map(MovieTrialRpc.author)
           )
         }
       }

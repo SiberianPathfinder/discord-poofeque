@@ -62,16 +62,15 @@ object MovieDraw:
       picks: Map[String, Int],
       decay: Double
   ): List[MovieChance] =
-    val authors = posts.groupBy(_.authorId).toList.map { (author, own) =>
-      own -> math.pow(decay, picks.getOrElse(author, 0).toDouble)
-    }
-    val total = authors.map(_._2).sum
-    authors
-      .flatMap { (own, weight) =>
+    val shares = authorShares(posts, picks, decay)
+    posts
+      .groupBy(_.authorId)
+      .toList
+      .flatMap { (author, own) =>
+        val share = shares.getOrElse(author, 0.0)
         val films = own.map(_.reactions + 1).sum
         own.map { post =>
-          val chance =
-            if total === 0.0 then 0.0 else weight / total * (post.reactions + 1) / films
+          val chance = share * (post.reactions + 1) / films
           MovieChance(
             post.threadId,
             post.title,
@@ -83,6 +82,31 @@ object MovieDraw:
         }
       }
       .sortBy(c => (-c.chance, c.title))
+
+  /**
+   * Доля автора в стратегии `authors`: `decay^m / Σ decay^m`. Считается одним делением, а не суммой
+   * шансов фильмов, поэтому у равных авторов доли совпадают точно.
+   */
+  def authorShares(
+      posts: List[MoviePost],
+      picks: Map[String, Int],
+      decay: Double
+  ): Map[String, Double] =
+    val weights = posts.map(_.authorId).distinct.map { author =>
+      author -> math.pow(decay, picks.getOrElse(author, 0).toDouble)
+    }
+    val total = weights.map(_._2).sum
+    weights.map((author, w) => author -> (if total === 0.0 then 0.0 else w / total)).toMap
+
+  /**
+   * Доля автора по реакциям, как в [[chances]]: его реакции от всех реакций выборки, одним делением
+   * целых чисел.
+   */
+  def reactionShares(posts: List[MoviePost]): Map[String, Double] =
+    val total = posts.map(_.reactions).sum
+    posts.groupBy(_.authorId).map { (author, own) =>
+      author -> (if total === 0 then 0.0 else own.map(_.reactions).sum.toDouble / total)
+    }
 
   /**
    * Выбор по готовым шансам, `point` из [0, 1). Фильмы с нулевым шансом не выбираются. Если из-за

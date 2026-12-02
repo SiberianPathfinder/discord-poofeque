@@ -21,7 +21,8 @@ enum TrialStrategy:
  * @param picks
  *   сколько раз автора выбрали в текущем круге
  * @param chance
- *   шанс, что выбранный фильм окажется его, — сумма шансов его фильмов
+ *   шанс, что выбранный фильм окажется его. Равен сумме шансов его фильмов, но считается одним
+ *   делением, без накопленной погрешности
  */
 final case class AuthorChance(authorId: String, authorName: String, picks: Int, chance: Double)
 
@@ -78,13 +79,16 @@ object MovieTrial:
     case TrialStrategy.Simple         => MovieDraw.chances(state.pool)
     case TrialStrategy.Authors(decay) => MovieDraw.authorChances(state.pool, state.picks, decay)
 
-  /** Авторы по убыванию шанса, при равенстве — по имени. */
-  def authors(state: TrialState, chances: List[MovieChance]): List[AuthorChance] =
-    chances
-      .groupBy(c => (c.authorId, c.authorName))
-      .toList
-      .map { case ((id, name), own) =>
-        AuthorChance(id, name, state.picks.getOrElse(id, 0), own.map(_.chance).sum)
+  /** Авторы пула по убыванию шанса, при равенстве — по имени. */
+  def authors(state: TrialState): List[AuthorChance] =
+    val shares = state.strategy match
+      case TrialStrategy.Simple         => MovieDraw.reactionShares(state.pool)
+      case TrialStrategy.Authors(decay) => MovieDraw.authorShares(state.pool, state.picks, decay)
+    state.pool
+      .map(p => p.authorId -> p.authorName)
+      .distinct
+      .map { (id, name) =>
+        AuthorChance(id, name, state.picks.getOrElse(id, 0), shares.getOrElse(id, 0.0))
       }
       .sortBy(a => (-a.chance, a.authorName))
 
@@ -97,7 +101,7 @@ object MovieTrial:
     val movie      = state.strategy match
       case TrialStrategy.Simple     => MovieDraw.pick(candidates, point)
       case TrialStrategy.Authors(_) => MovieDraw.pickByChance(candidates, point)
-    val picked = TrialPick(movie, candidates, authors(state, candidates), state.round)
+    val picked = TrialPick(movie, candidates, authors(state), state.round)
     (movie.fold(state)(after(state, _)), picked)
   }
 
