@@ -37,9 +37,12 @@ curl -s localhost:8080/poofeque.v1.MovieService/Draw \
 curl -s localhost:8080/poofeque.v1.MovieService/Preview \
   -H 'Content-Type: application/json' -d '{"tagId": "123"}'
 
-# Тестовый прогон без Discord и истории: загрузить пул, выбирать по одному, очистить
+# Тестовый прогон без Discord и истории: загрузить пул, выбирать по одному, очистить.
+# Стратегия по умолчанию — simple, как в Draw. Стратегия authors: сначала автор, потом его фильм.
 curl -s localhost:8080/poofeque.v1.MovieTrialService/Load \
   -H 'Content-Type: application/json' -d '{"tagId": "123"}'
+curl -s localhost:8080/poofeque.v1.MovieTrialService/Load \
+  -H 'Content-Type: application/json' -d '{"tagId": "123", "authors": {"decay": 0.5}}'
 curl -s localhost:8080/poofeque.v1.MovieTrialService/Pick \
   -H 'Content-Type: application/json' -d '{}'
 curl -s localhost:8080/poofeque.v1.MovieTrialService/Void \
