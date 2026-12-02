@@ -51,8 +51,11 @@ final case class Interaction(
     options: Map[String, String] = Map.empty
 )
 
-/** Тред форума: пост с названием и применёнными тегами. `id` совпадает с id первого сообщения. */
-final case class ForumThread(id: String, name: String, appliedTags: List[String])
+/**
+ * Тред форума: пост с названием, автором и применёнными тегами. `id` совпадает с id первого
+ * сообщения, `ownerId` — id автора поста.
+ */
+final case class ForumThread(id: String, name: String, ownerId: String, appliedTags: List[String])
 
 /** Тег форума: `id` попадает в опцию команды, `name` видит пользователь. */
 final case class ForumTag(id: String, name: String)

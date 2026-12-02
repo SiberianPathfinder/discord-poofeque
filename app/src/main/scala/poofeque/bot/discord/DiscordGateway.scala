@@ -42,8 +42,8 @@ trait DiscordGateway[F[_]]:
   /** Треды форума, активные и архивные. */
   def forumThreads(guildId: String, forumId: String): F[List[ForumThread]]
 
-  /** Сумма реакций на сообщение по всем эмодзи, боты учитываются. */
-  def messageReactions(channelId: String, messageId: String): F[Int]
+  /** Сумма реакций на сообщение по всем эмодзи, боты учитываются. `None`, если сообщения нет. */
+  def messageReactions(channelId: String, messageId: String): F[Option[Int]]
 
   /** Публикует сообщение в канале. */
   def postMessage(channelId: String, content: String): F[Unit]

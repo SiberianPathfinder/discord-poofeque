@@ -1,7 +1,6 @@
 package poofeque.http
 
 import cats.effect.{IO, Resource}
-import cats.effect.std.Random
 import ch.qos.logback.classic.LoggerContext
 import io.circe.Json
 import munit.CatsEffectSuite
@@ -9,11 +8,15 @@ import org.http4s.circe.CirceEntityCodec.*
 import org.http4s.implicits.*
 import org.http4s.{HttpApp, Method, Request, Response, Status, Uri}
 import org.typelevel.log4cats.LoggerFactory
-import org.typelevel.otel4s.metrics.Histogram
 import org.typelevel.log4cats.slf4j.Slf4jFactory
-import poofeque.bot.{MovieCandidates, MovieConfigFixture, MoviePublisher}
+import poofeque.bot.{
+  ForumSync,
+  InMemoryMovieStore,
+  MovieCandidates,
+  MovieConfigFixture,
+  MovieFixture
+}
 import poofeque.bot.discord.FakeDiscordGateway
-import poofeque.discord.ForumThread
 import poofeque.logging.LogbackLogLevels
 import poofeque.rpc.{AdminRpc, MovieRpc}
 
@@ -24,26 +27,19 @@ class RoutesSuite extends CatsEffectSuite:
 
   private given LoggerFactory[IO] = Slf4jFactory.create[IO]
 
-  private val tag = "200"
+  private val tag = MovieFixture.tag
 
   private def app: Resource[IO, HttpApp[IO]] =
     for
-      gw <- Resource.eval(
-        FakeDiscordGateway.create(Nil, List(ForumThread("1", "Alien", List(tag))), Map("1" -> 3))
-      )
-      random <- Resource.eval(Random.scalaUtilRandom[IO])
-      logger <- Resource.eval(LoggerFactory[IO].create)
-      levels <- Resource.eval(
-        LogbackLogLevels.create[IO](new LoggerContext())
-      )
+      gw        <- Resource.eval(FakeDiscordGateway.create(Nil))
+      store     <- Resource.eval(InMemoryMovieStore.create(MovieFixture.posts))
+      publisher <- Resource.eval(MovieFixture.publisher(gw, store))
+      logger    <- Resource.eval(LoggerFactory[IO].create)
+      levels    <- Resource.eval(LogbackLogLevels.create[IO](new LoggerContext()))
       config = MovieConfigFixture.config
-      movie  = MovieRpc[IO](
-        MoviePublisher[IO](gw, random, logger, config, Histogram.noop),
-        MovieCandidates[IO](gw, logger),
-        "123",
-        config
-      )
-      http <- Routes.httpApp(movie, AdminRpc[IO](levels), logger)
+      movie  = MovieRpc[IO](publisher, MovieCandidates[IO](store, logger), "123", config)
+      sync   = ForumSync[IO](gw, store, logger, "123", config.forumId)
+      http <- Routes.httpApp(movie, AdminRpc[IO](levels, sync), logger)
     yield http
 
   private def run[A](request: Request[IO])(check: Response[IO] => IO[A]): IO[A] =

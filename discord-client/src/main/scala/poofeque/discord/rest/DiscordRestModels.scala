@@ -120,6 +120,7 @@ final case class ChannelThread(
     id: String,
     parentId: Option[String],
     name: String,
+    ownerId: String,
     appliedTags: List[String],
     archiveTimestamp: Option[String]
 )
@@ -131,9 +132,10 @@ object ChannelThread:
       id       <- c.get[String]("id")
       parentId <- c.get[Option[String]]("parent_id")
       name     <- c.get[String]("name")
+      owner    <- c.get[String]("owner_id")
       tags     <- c.get[Option[List[String]]]("applied_tags")
       archived <- c.downField("thread_metadata").get[Option[String]]("archive_timestamp")
-    yield ChannelThread(id, parentId, name, tags.getOrElse(Nil), archived)
+    yield ChannelThread(id, parentId, name, owner, tags.getOrElse(Nil), archived)
   }
 
 /** Ответ списка тредов: сами треды и признак, что есть ещё страницы. */

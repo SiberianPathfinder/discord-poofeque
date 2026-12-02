@@ -18,8 +18,8 @@ import poofeque.discord.{
 }
 
 /**
- * `/movie`: запускает [[MoviePublisher]] и пишет итог в ответ на вызов. Тег, форум и канал
- * подсказываются по тегам форума. Ответ содержит фильм и шанс.
+ * `/movie`: запускает [[MoviePublisher]] и пишет итог в ответ на вызов. Тег фильма и тег замены
+ * подсказываются по тегам форума с фильмами. Ответ содержит фильм и шанс.
  */
 final class MovieInteraction[F[_]: MonadThrow](
     gateway: DiscordGateway[F],
@@ -33,12 +33,6 @@ final class MovieInteraction[F[_]: MonadThrow](
     "Анонс киновочинга по фильму из форума",
     List(
       CommandOption.Text(MovieInput.Tag, "Тег фильма на форуме", suggestions = true),
-      CommandOption.Channel(
-        MovieInput.Forum,
-        "Форум с фильмами",
-        List(ChannelKind.Forum),
-        required = false
-      ),
       CommandOption.Channel(
         MovieInput.Channel,
         "Канал для анонса",
@@ -54,11 +48,11 @@ final class MovieInteraction[F[_]: MonadThrow](
     )
   )
 
-  /** Подсказки тегов выбранного форума, без форума по умолчанию. */
+  /** Подсказки тегов форума с фильмами. */
   override def suggest(request: AutocompleteRequest): F[List[Choice]] =
     if Set(MovieInput.Tag, MovieInput.ReplacementTag).contains(request.focusedOption) then
       gateway
-        .forumTags(request.options.getOrElse(MovieInput.Forum, config.forumId))
+        .forumTags(config.forumId)
         .map { tags =>
           val typed = request.typed.trim.toLowerCase(Locale.ROOT)
           tags

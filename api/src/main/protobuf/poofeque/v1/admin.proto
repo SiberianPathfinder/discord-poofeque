@@ -14,6 +14,13 @@ service AdminService {
 
   // Возвращает уровни, заданные при старте, и снимает остальные.
   rpc ResetLogLevels(ResetLogLevelsRequest) returns (ResetLogLevelsResponse);
+
+  // Перечитывает форум с фильмами и сохраняет его в БД: посты, авторов, теги и реакции. Розыгрыш
+  // видит форум на момент последней синхронизации. Бот синхронизирует форум и сам при старте.
+  // Посты, пропавшие с форума, в розыгрыше больше не участвуют, но остаются в истории.
+  //
+  // Ошибки: `internal`, если не удалось прочитать форум или записать в БД.
+  rpc SyncForum(SyncForumRequest) returns (SyncForumResponse);
 }
 
 enum LogLevel {
@@ -53,3 +60,12 @@ message SetLogLevelResponse {}
 message ResetLogLevelsRequest {}
 
 message ResetLogLevelsResponse {}
+
+message SyncForumRequest {}
+
+message SyncForumResponse {
+  // Фильмов на форуме.
+  int32 movies = 1;
+  // Постов, которые пропали с форума после прошлой синхронизации.
+  int32 removed = 2;
+}

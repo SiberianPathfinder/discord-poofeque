@@ -6,9 +6,18 @@ Discord-бот для одного сервера на Scala 3 и cats-effect.
 
 - `discord-client` — клиент Discord: Gateway (WebSocket) и REST. О боте ничего не знает.
 - `api` — контракт API бота в `.proto` и сгенерированный по нему код.
-- `app` — сам бот: команды, `DiscordGateway` поверх клиента, HTTP, точка входа `poofeque.Main`.
+- `app` — сам бот: команды, `DiscordGateway` поверх клиента, Postgres, HTTP, точка входа `poofeque.Main`.
+- `integration` — интеграционные тесты бота, которым нужен Docker: SQL на настоящем Postgres из [Testcontainers](https://testcontainers.com).
 
-`sbt assembly` в корне собирает бота в `target/app.jar`.
+`sbt assembly` в корне собирает бота в `target/app.jar`. `sbt test` в корне запускает тесты без Docker, `sbt integration/test` — интеграционные.
+
+## Postgres
+
+Бот хранит копию форума с фильмами и историю розыгрышей в Postgres (клиент [skunk](https://typelevel.org/skunk/)). Подключение задают переменные `POSTGRES_*` (см. `.env.example`).
+
+- **Миграции** — SQL-файлы в [`app/src/main/resources/db/migration`](app/src/main/resources/db/migration), бот применяет их на старте одной транзакцией и записывает в `schema_migrations`. Новая миграция — новый файл `V<версия>__<имя>.sql` и строка в `Migrations.All`; применённые файлы не меняются.
+- **Синхронизация форума** — полная: на старте бота и по `AdminService/SyncForum`. Розыгрыш форум не читает, поэтому видит посты и реакции на момент последней синхронизации: чтобы учесть свежие голоса, перед розыгрышем вызовите `SyncForum`.
+- **Таблицы**: `movies` — посты форума (пропавшие с форума помечаются `removed_at`), `cinemawatchings` — состоявшиеся розыгрыши, `cinemawatching_candidates` — все кандидаты каждого розыгрыша с реакциями и шансом.
 
 ## API
 
@@ -27,6 +36,10 @@ curl -s localhost:8080/poofeque.v1.MovieService/Draw \
 # Кандидаты с шансами, без розыгрыша
 curl -s localhost:8080/poofeque.v1.MovieService/Preview \
   -H 'Content-Type: application/json' -d '{"tagId": "123"}'
+
+# Перечитать форум в БД, например перед розыгрышем
+curl -s localhost:8080/poofeque.v1.AdminService/SyncForum \
+  -H 'Content-Type: application/json' -d '{}'
 
 # Уровень логгера до рестарта
 curl -s localhost:8080/poofeque.v1.AdminService/SetLogLevel \
@@ -49,6 +62,7 @@ curl -s localhost:8080/poofeque.v1.AdminService/SetLogLevel \
 | `discord.gateway.heartbeat.latency` | гистограмма, с | — |
 | `discord.gateway.disconnects` | счётчик | `discord.gateway.outcome`: `resume`, `reidentify`, `fatal`, `error` |
 | `poofeque.movie.draw.duration` | гистограмма, с | `outcome`: `published`, `no_films`, `retag_failed`, `error` |
+| `db.client.operation.duration` | гистограмма, с | semconv БД от skunk: `db.system.name`, операция и таблица запроса, `error.type` |
 
 ```sh
 # Логи в локальный VictoriaLogs (интерфейс — http://localhost:9428/select/vmui),

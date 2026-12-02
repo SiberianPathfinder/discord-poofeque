@@ -7,13 +7,12 @@ enum MovieInputError:
   case MissingTag
 
 /**
- * Вход `/movie`: тег фильма, форум, канал анонса и тег замены. Значения приходят из опций команды
- * или из запроса `MovieService.Draw`, сервер задаёт команда или конфиг. Незаданные необязательные
- * опции берутся из [[MovieConfig]].
+ * Вход `/movie`: тег фильма, канал анонса и тег замены. Значения приходят из опций команды или из
+ * запроса `MovieService.Draw`, сервер задаёт команда или конфиг. Незаданные необязательные опции
+ * берутся из [[MovieConfig]].
  */
 final case class MovieInput(
     guildId: String,
-    forumId: String,
     tagId: String,
     channelId: String,
     replacementTagId: String
@@ -23,7 +22,6 @@ object MovieInput:
 
   /** Имена опций. Их использует команда при регистрации, `MovieService` строит из полей запроса. */
   val Tag: String            = "tag"
-  val Forum: String          = "forum"
   val Channel: String        = "channel"
   val ReplacementTag: String = "replacement_tag"
 
@@ -44,7 +42,6 @@ object MovieInput:
       .map { tag =>
         MovieInput(
           guildId,
-          option(Forum, defaults.forumId),
           tag,
           option(Channel, defaults.channelId),
           option(ReplacementTag, defaults.replacementTagId)

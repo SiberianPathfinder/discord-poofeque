@@ -39,16 +39,18 @@ class LiveDiscordGatewaySuite extends CatsEffectSuite:
 
   private val activeBody =
     """{"threads":[
-      |{"id":"1","parent_id":"100","name":"Alien","applied_tags":["200"]},
-      |{"id":"9","parent_id":"555","name":"Elsewhere","applied_tags":["200"]}
+      |{"id":"1","parent_id":"100","name":"Alien","owner_id":"701","applied_tags":["200"]},
+      |{"id":"9","parent_id":"555","name":"Elsewhere","owner_id":"709","applied_tags":["200"]}
       |],"has_more":false}""".stripMargin
 
   private val archivedFirst =
-    """{"threads":[{"id":"2","parent_id":"100","name":"Brazil","applied_tags":["200"],
+    """{"threads":[{"id":"2","parent_id":"100","name":"Brazil","owner_id":"702",
+      |"applied_tags":["200"],
       |"thread_metadata":{"archive_timestamp":"2026-01-02T00:00:00Z"}}],"has_more":true}""".stripMargin
 
   private val archivedSecond =
-    """{"threads":[{"id":"3","parent_id":"100","name":"Heat","applied_tags":[],
+    """{"threads":[{"id":"3","parent_id":"100","name":"Heat","owner_id":"703",
+      |"applied_tags":[],
       |"thread_metadata":{"archive_timestamp":"2026-01-01T00:00:00Z"}}],"has_more":false}""".stripMargin
 
   test("forumThreads keeps active and archived threads of the forum, following archive pages") {
@@ -69,9 +71,9 @@ class LiveDiscordGatewaySuite extends CatsEffectSuite:
     yield assertEquals(
       threads,
       List(
-        ForumThread("1", "Alien", List("200")),
-        ForumThread("2", "Brazil", List("200")),
-        ForumThread("3", "Heat", Nil)
+        ForumThread("1", "Alien", "701", List("200")),
+        ForumThread("2", "Brazil", "702", List("200")),
+        ForumThread("3", "Heat", "703", Nil)
       )
     )
   }
@@ -88,7 +90,7 @@ class LiveDiscordGatewaySuite extends CatsEffectSuite:
     for
       gw    <- live(backend)
       count <- gw.messageReactions("1", "1")
-    yield assertEquals(count, 103)
+    yield assertEquals(count, Some(103))
   }
 
   test("messageReactions is zero for a message without reactions") {
@@ -99,11 +101,16 @@ class LiveDiscordGatewaySuite extends CatsEffectSuite:
     for
       gw    <- live(backend)
       count <- gw.messageReactions("1", "1")
-    yield assertEquals(count, 0)
+    yield assertEquals(count, Some(0))
   }
 
-  test("messageReactions fails when the message cannot be read") {
+  test("messageReactions is empty for a deleted message") {
     val backend = stub.whenAnyRequest.thenRespondNotFound()
+    live(backend).flatMap(_.messageReactions("1", "1")).map(assertEquals(_, None))
+  }
+
+  test("messageReactions fails when Discord rejects the request for another reason") {
+    val backend = stub.whenAnyRequest.thenRespondAdjust("", StatusCode.Forbidden)
     live(backend).flatMap(_.messageReactions("1", "1").attempt).map { result =>
       assert(result.isLeft)
     }

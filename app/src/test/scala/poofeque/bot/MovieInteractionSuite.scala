@@ -1,20 +1,11 @@
 package poofeque.bot
 
 import cats.effect.IO
-import cats.effect.std.Random
 import munit.CatsEffectSuite
 import org.typelevel.log4cats.LoggerFactory
-import org.typelevel.otel4s.metrics.Histogram
 import org.typelevel.log4cats.slf4j.Slf4jFactory
 import poofeque.bot.discord.FakeDiscordGateway
-import poofeque.discord.{
-  AutocompleteRequest,
-  Choice,
-  CommandOption,
-  ForumTag,
-  ForumThread,
-  Interaction
-}
+import poofeque.discord.{AutocompleteRequest, Choice, CommandOption, ForumTag, Interaction}
 
 class MovieInteractionSuite extends CatsEffectSuite:
 
@@ -22,11 +13,7 @@ class MovieInteractionSuite extends CatsEffectSuite:
 
   private given LoggerFactory[IO] = Slf4jFactory.create[IO]
 
-  private val tag = "200"
-
-  // Единственный пост с тегом и реакциями: выбор детерминирован.
-  private val threads   = List(ForumThread("1", "Alien", List(tag)), ForumThread("2", "Other", Nil))
-  private val reactions = Map("1" -> 3)
+  private val tag = MovieFixture.tag
 
   private def call(options: Map[String, String] = Map.empty) = Interaction(
     "79",
@@ -36,16 +23,15 @@ class MovieInteractionSuite extends CatsEffectSuite:
     Map(MovieInput.Tag -> tag) ++ options
   )
 
-  private def movie(gw: FakeDiscordGateway): IO[MovieInteraction[IO]] =
+  private def movie(
+      gw: FakeDiscordGateway,
+      posts: List[MoviePost] = MovieFixture.posts
+  ): IO[MovieInteraction[IO]] =
     for
-      random <- Random.scalaUtilRandom[IO]
-      logger <- LoggerFactory[IO].create
-    yield new MovieInteraction[IO](
-      gw,
-      new MoviePublisher[IO](gw, random, logger, config, Histogram.noop),
-      logger,
-      config
-    )
+      store     <- InMemoryMovieStore.create(posts)
+      publisher <- MovieFixture.publisher(gw, store)
+      logger    <- LoggerFactory[IO].create
+    yield new MovieInteraction[IO](gw, publisher, logger, config)
 
   private val announcement = MoviePublisher.announcement(config, "123", "1")
 
@@ -56,21 +42,21 @@ class MovieInteractionSuite extends CatsEffectSuite:
     yield
       assertEquals(
         m.command.options.map(_.name),
-        List("tag", "forum", "channel", "replacement_tag")
+        List("tag", "channel", "replacement_tag")
       )
       assertEquals(
         m.command.options.collect {
           case CommandOption.Text(name, _, _, false)    => name
           case CommandOption.Channel(name, _, _, false) => name
         },
-        List("forum", "channel", "replacement_tag")
+        List("channel", "replacement_tag")
       )
   }
 
   test("without options it uses the default channel and replacement tag") {
     val c = call()
     for
-      gw    <- FakeDiscordGateway.create(List(c), threads, reactions)
+      gw    <- FakeDiscordGateway.create(List(c))
       m     <- movie(gw)
       _     <- m.handle(c)
       edits <- gw.edits.get
@@ -90,7 +76,7 @@ class MovieInteractionSuite extends CatsEffectSuite:
       )
     )
     for
-      gw    <- FakeDiscordGateway.create(List(c), threads, reactions)
+      gw    <- FakeDiscordGateway.create(List(c))
       m     <- movie(gw)
       _     <- m.handle(c)
       posts <- gw.posts.get
@@ -103,7 +89,7 @@ class MovieInteractionSuite extends CatsEffectSuite:
   test("a failed retag reports the film and does not announce") {
     val c = call()
     for
-      gw    <- FakeDiscordGateway.create(List(c), threads, reactions, failTagEdits = true)
+      gw    <- FakeDiscordGateway.create(List(c), failTagEdits = true)
       m     <- movie(gw)
       _     <- m.handle(c)
       edits <- gw.edits.get
@@ -119,8 +105,8 @@ class MovieInteractionSuite extends CatsEffectSuite:
   test("no films with reactions means no retag and no announcement") {
     val c = call()
     for
-      gw    <- FakeDiscordGateway.create(List(c), threads, Map.empty)
-      m     <- movie(gw)
+      gw    <- FakeDiscordGateway.create(List(c))
+      m     <- movie(gw, MovieFixture.posts.map(_.copy(reactions = 0)))
       _     <- m.handle(c)
       tags  <- gw.tagEdits.get
       posts <- gw.posts.get
@@ -129,7 +115,7 @@ class MovieInteractionSuite extends CatsEffectSuite:
       assertEquals(posts, Nil)
   }
 
-  test("suggests tags of the default forum when no forum is chosen") {
+  test("suggests tags of the movie forum") {
     val request = AutocompleteRequest(
       "80",
       "tok",

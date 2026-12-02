@@ -4,7 +4,7 @@ package poofeque.bot
  * Настройки `/movie` для конкретного сервера. Задаются окружением, чтобы id сервера не жили в коде.
  *
  * @param forumId
- *   форум с фильмами по умолчанию (`MOVIE_FORUM_ID`)
+ *   форум с фильмами (`MOVIE_FORUM_ID`), бот синхронизирует его с БД
  * @param channelId
  *   канал анонса по умолчанию (`MOVIE_CHANNEL_ID`)
  * @param replacementTagId

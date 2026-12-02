@@ -1,36 +1,27 @@
 package poofeque.bot
 
 import cats.effect.IO
-import cats.effect.std.Random
 import munit.CatsEffectSuite
-import org.typelevel.log4cats.LoggerFactory
-import org.typelevel.log4cats.slf4j.Slf4jFactory
 import org.typelevel.otel4s.metrics.Meter
 import org.typelevel.otel4s.oteljava.testkit.metrics.MetricsTestkit
 import poofeque.bot.discord.FakeDiscordGateway
-import poofeque.discord.ForumThread
 import scala.jdk.CollectionConverters.*
 
 class MoviePublisherSuite extends CatsEffectSuite:
 
-  private given LoggerFactory[IO] = Slf4jFactory.create[IO]
-
-  private val config  = MovieConfigFixture.config
-  private val tag     = "200"
-  private val threads = List(ForumThread("1", "Alien", List(tag)))
-  private val input   = MovieInput("123", config.forumId, tag, config.channelId, "502")
+  private val config = MovieConfigFixture.config
+  private val tag    = MovieFixture.tag
+  private val input  = MovieInput("123", tag, config.channelId, "502")
 
   /** Число розыгрышей по исходу после одного вызова `publish`. */
-  private def drawsByOutcome(gw: FakeDiscordGateway): IO[Map[String, Long]] =
+  private def drawsByOutcome(gw: FakeDiscordGateway, store: MovieStore[IO]): IO[Map[String, Long]] =
     MetricsTestkit.inMemory[IO]().use { testkit =>
       for
         meter     <- testkit.meterProvider.get("test")
         histogram <-
           given Meter[IO] = meter
           MoviePublisher.durationHistogram[IO]
-        random  <- Random.scalaUtilRandom[IO]
-        logger  <- LoggerFactory[IO].create
-        _       <- MoviePublisher[IO](gw, random, logger, config, histogram).publish(input)
+        _       <- MovieFixture.publisher(gw, store, histogram).flatMap(_.publish(input))
         metrics <- testkit.collectMetrics
       yield metrics
         .filter(_.getName.contentEquals("poofeque.movie.draw.duration"))
@@ -39,23 +30,50 @@ class MoviePublisherSuite extends CatsEffectSuite:
         .toMap
     }
 
+  test("a published draw is recorded with all candidates and the new tag") {
+    val brazil = MoviePost("3", "Brazil", "703", List(tag), 0)
+    for
+      gw       <- FakeDiscordGateway.create(Nil)
+      store    <- InMemoryMovieStore.create(brazil :: MovieFixture.posts)
+      outcome  <- MovieFixture.publisher(gw, store).flatMap(_.publish(input))
+      recorded <- store.recorded.get
+      alien    <- store.movies.get.map(_.get("1"))
+    yield
+      val chances = List(MovieChance("1", "Alien", 3, 1.0), MovieChance("3", "Brazil", 0, 0.0))
+      assertEquals(outcome, MovieOutcome.Published(chances.head))
+      assertEquals(recorded, List(Cinemawatching(tag, chances.head, chances, "502")))
+      assertEquals(alien.map(_.tagIds), Some(List("502")))
+  }
+
+  test("a failed retag is not recorded") {
+    for
+      gw       <- FakeDiscordGateway.create(Nil, failTagEdits = true)
+      store    <- InMemoryMovieStore.create(MovieFixture.posts)
+      _        <- MovieFixture.publisher(gw, store).flatMap(_.publish(input))
+      recorded <- store.recorded.get
+    yield assertEquals(recorded, Nil)
+  }
+
   test("records the draw duration with the published outcome") {
-    FakeDiscordGateway
-      .create(Nil, threads, Map("1" -> 3))
-      .flatMap(drawsByOutcome)
-      .map(assertEquals(_, Map("published" -> 1L)))
+    for
+      gw    <- FakeDiscordGateway.create(Nil)
+      store <- InMemoryMovieStore.create(MovieFixture.posts)
+      draws <- drawsByOutcome(gw, store)
+    yield assertEquals(draws, Map("published" -> 1L))
   }
 
   test("records the draw duration with the retag failure outcome") {
-    FakeDiscordGateway
-      .create(Nil, threads, Map("1" -> 3), failTagEdits = true)
-      .flatMap(drawsByOutcome)
-      .map(assertEquals(_, Map("retag_failed" -> 1L)))
+    for
+      gw    <- FakeDiscordGateway.create(Nil, failTagEdits = true)
+      store <- InMemoryMovieStore.create(MovieFixture.posts)
+      draws <- drawsByOutcome(gw, store)
+    yield assertEquals(draws, Map("retag_failed" -> 1L))
   }
 
   test("records the draw duration when there are no films") {
-    FakeDiscordGateway
-      .create(Nil, threads, Map.empty)
-      .flatMap(drawsByOutcome)
-      .map(assertEquals(_, Map("no_films" -> 1L)))
+    for
+      gw    <- FakeDiscordGateway.create(Nil)
+      store <- InMemoryMovieStore.create()
+      draws <- drawsByOutcome(gw, store)
+    yield assertEquals(draws, Map("no_films" -> 1L))
   }

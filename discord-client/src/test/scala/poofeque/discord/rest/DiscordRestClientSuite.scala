@@ -98,8 +98,8 @@ class DiscordRestClientSuite extends CatsEffectSuite:
 
   test("archivedThreads decodes the page and its archive timestamp") {
     val body =
-      """{"threads":[{"id":"2","parent_id":"100","name":"Brazil","applied_tags":["200"],
-        |"thread_metadata":{"archived":true,"archive_timestamp":"2026-01-02T00:00:00Z"}}],
+      """{"threads":[{"id":"2","parent_id":"100","name":"Brazil","owner_id":"700",
+        |"applied_tags":["200"],"thread_metadata":{"archived":true,"archive_timestamp":"2026-01-02T00:00:00Z"}}],
         |"has_more":true}""".stripMargin
     val backend = stub
       .whenRequestMatches(req =>
@@ -112,6 +112,7 @@ class DiscordRestClientSuite extends CatsEffectSuite:
       .map {
         case Right(ThreadListing(List(thread), true)) =>
           assertEquals(thread.id, "2")
+          assertEquals(thread.ownerId, "700")
           assertEquals(thread.appliedTags, List("200"))
           assertEquals(thread.archiveTimestamp, Some("2026-01-02T00:00:00Z"))
         case other => fail(s"unexpected result: $other")

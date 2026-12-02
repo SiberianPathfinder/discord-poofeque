@@ -2,7 +2,6 @@ package poofeque.bot
 
 import cats.syntax.eq.*
 import java.util.Locale
-import poofeque.discord.ForumThread
 
 /**
  * Фильм с шансом появления. `chance` — доля реакций фильма от всех реакций выборки, от 0 до 1.
@@ -19,12 +18,12 @@ object MovieDraw:
    * Шансы по числу реакций. Если никто не отреагировал, все шансы нулевые. Список сортируется по
    * убыванию шанса, при равенстве по названию.
    */
-  def chances(counted: List[(ForumThread, Int)]): List[MovieChance] =
-    val total = counted.map(_._2).sum
-    counted
-      .map { case (thread, reactions) =>
-        val chance = if total === 0 then 0.0 else reactions.toDouble / total
-        MovieChance(thread.id, thread.name, reactions, chance)
+  def chances(posts: List[MoviePost]): List[MovieChance] =
+    val total = posts.map(_.reactions).sum
+    posts
+      .map { post =>
+        val chance = if total === 0 then 0.0 else post.reactions.toDouble / total
+        MovieChance(post.threadId, post.title, post.reactions, chance)
       }
       .sortBy(c => (-c.chance, c.title))
 

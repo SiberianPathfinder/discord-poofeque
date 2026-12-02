@@ -22,8 +22,11 @@ val V = new {
   val otel       = "1.68.0"
   val otelInstr  = "2.34.0-alpha" // собран против otel 1.68.0
   val otel4s     = "1.2.0"        // тоже на otel 1.68.0
-  val sttp       = "4.0.27"
-  val tapir      = "1.13.33"
+  // RC: стабильный 1.0.0 собран на otel4s 0.16 и несовместим с нашим otel4s 1.x
+  val skunk          = "2.0.0-RC3"
+  val sttp           = "4.0.27"
+  val tapir          = "1.13.33"
+  val testcontainers = "2.0.5"
 }
 
 // Байткод и API — под рантайм образа (distroless/java21), даже если локальный JDK новее.
@@ -39,13 +42,21 @@ lazy val commonSettings = Seq(
 
 lazy val root = project
   .in(file("."))
-  .aggregate(discordClient, api, app)
+  .aggregate(discordClient, api, app, integration)
   .settings(
     name           := "discord-poofeque",
     publish / skip := true,
     // `sbt assembly` в корне собирает только бота: так его вызывает Deploy в приватном репо.
     assembly / aggregate := false,
-    assembly             := (app / assembly).value
+    assembly             := (app / assembly).value,
+    // `sbt test` в корне — тесты без Docker. Интеграционные: `sbt integration/test`.
+    // Остальные задачи (форматирование, компиляция) по-прежнему идут по всем модулям.
+    Test / test / aggregate := false,
+    Test / test             := {
+      (discordClient / Test / test).value
+      (api / Test / test).value
+      (app / Test / test).value
+    }
   )
 
 /** Клиент Discord: Gateway (WebSocket) и REST. О боте ничего не знает. */
@@ -114,7 +125,9 @@ lazy val app = project
       "org.typelevel"                   %% "otel4s-oteljava"                 % V.otel4s,
       "org.typelevel"                   %% "otel4s-instrumentation-metrics"  % V.otel4s,
       "io.opentelemetry.instrumentation" % "opentelemetry-runtime-telemetry" % V.otelInstr,
-      "org.typelevel"                   %% "otel4s-oteljava-metrics-testkit" % V.otel4s % Test
+      // Postgres: свой протокол на fs2, без JDBC. Пишет метрику db.client.operation.duration
+      "org.tpolecat"  %% "skunk-core"                      % V.skunk,
+      "org.typelevel" %% "otel4s-oteljava-metrics-testkit" % V.otel4s % Test
     ),
     Compile / run / fork := true,
     assembly / mainClass := Some("poofeque.Main"),
@@ -127,4 +140,14 @@ lazy val app = project
         val previous = (assembly / assemblyMergeStrategy).value
         previous(x)
     }
+  )
+
+/** Интеграционные тесты бота, которым нужен Docker: SQL на настоящем Postgres из Testcontainers. */
+lazy val integration = project
+  .in(file("integration"))
+  .dependsOn(app)
+  .settings(commonSettings)
+  .settings(
+    name                                       := "integration",
+    libraryDependencies += "org.testcontainers" % "testcontainers" % V.testcontainers % Test
   )

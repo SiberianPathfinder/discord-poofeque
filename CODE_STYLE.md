@@ -67,7 +67,8 @@ require(names.distinct.size == names.size, s"Duplicate command names: $names")
 
 ## 5. Тесты
 
-- Тесты следуют тем же правилам: сценарии тестируются через фейки `DiscordGateway[IO]` и т.п., без сети.
+- Тесты следуют тем же правилам: сценарии тестируются через фейки `DiscordGateway[IO]`, `MovieStore[IO]` и т.п., без сети.
+- SQL проверяется на настоящем Postgres из Testcontainers (`poofeque.db.Postgres`), а не на фейках. Такие тесты, как и любые другие, которым нужен Docker, живут в модуле `integration`, а не рядом с кодом.
 - Проверка ошибок — через типизированный результат (`assertEquals(result, Left(BotError.…))`), а не через `intercept` на исключение.
 
 ## 6. Сравнение значений

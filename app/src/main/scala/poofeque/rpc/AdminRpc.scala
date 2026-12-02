@@ -6,6 +6,7 @@ import cats.syntax.functor.*
 import ch.qos.logback.classic.Level
 import connectrpc.Code
 import me.ivovk.connect_rpc_scala.ConnectException
+import poofeque.bot.ForumSync
 import poofeque.logging.LogLevels
 import poofeque.v1.admin.{
   AdminServiceConnect,
@@ -16,11 +17,13 @@ import poofeque.v1.admin.{
   ResetLogLevelsRequest,
   ResetLogLevelsResponse,
   SetLogLevelRequest,
-  SetLogLevelResponse
+  SetLogLevelResponse,
+  SyncForumRequest,
+  SyncForumResponse
 }
 
 /** `AdminService`: обслуживание бота. */
-final class AdminRpc[F[_]: MonadThrow](levels: LogLevels[F])
+final class AdminRpc[F[_]: MonadThrow](levels: LogLevels[F], sync: ForumSync[F])
     extends AdminServiceConnect.SimpleService[F]:
 
   def listLogLevels(request: ListLogLevelsRequest): F[ListLogLevelsResponse] =
@@ -38,6 +41,9 @@ final class AdminRpc[F[_]: MonadThrow](levels: LogLevels[F])
 
   def resetLogLevels(request: ResetLogLevelsRequest): F[ResetLogLevelsResponse] =
     levels.reset.as(ResetLogLevelsResponse())
+
+  def syncForum(request: SyncForumRequest): F[SyncForumResponse] =
+    sync.run.map(report => SyncForumResponse(report.movies, report.removed))
 
   private def invalid[A](message: String): F[A] =
     ConnectException(Code.InvalidArgument, message).raiseError
