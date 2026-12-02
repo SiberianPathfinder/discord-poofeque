@@ -19,10 +19,12 @@ object Postgres:
   final private class Container extends GenericContainer[Container](Image)
 
   private given TracerProvider[IO] = TracerProvider.noop[IO]
-  private given MeterProvider[IO]  = MeterProvider.noop[IO]
 
-  /** Пустая БД на время ресурса и пул сессий к ней. */
-  val empty: Resource[IO, Resource[IO, Session[IO]]] =
+  /** Пустая БД на время ресурса и пул сессий к ней. Метрики skunk уходят в `meters`. */
+  def empty(
+      meters: MeterProvider[IO] = MeterProvider.noop[IO]
+  ): Resource[IO, Resource[IO, Session[IO]]] =
+    given MeterProvider[IO] = meters
     for
       container <- Resource.make(IO.blocking(start()))(c => IO.blocking(c.stop()))
       sessions  <- Database.sessions[IO](
@@ -32,9 +34,9 @@ object Postgres:
 
   /** БД со всеми миграциями. */
   val migrated: Resource[IO, Resource[IO, Session[IO]]] =
-    empty.evalTap(_.use(Migrations[IO](Migrations.All, NoLogger).run))
+    empty().evalTap(_.use(Migrations[IO](Migrations.All, NoLogger).run))
 
-  private val NoLogger = org.typelevel.log4cats.noop.NoOpLogger[IO]
+  val NoLogger = org.typelevel.log4cats.noop.NoOpLogger[IO]
 
   private def start(): Container =
     val container = Container()
