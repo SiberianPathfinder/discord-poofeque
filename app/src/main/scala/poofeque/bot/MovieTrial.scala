@@ -11,7 +11,8 @@ enum TrialStrategy:
 
   /**
    * Сначала автор, потом его фильм с весом `реакции + 1`. Автор, которого в текущем круге выбрали
-   * `m` раз, весит `decay^m`, `decay` от 0 до 1.
+   * `m` раз, весит `decay^m`, `decay` от 0 до 1. Один автор не выбирается два раза подряд, если
+   * остались другие.
    */
   case Authors(decay: Double)
 
@@ -35,19 +36,22 @@ final case class AuthorChance(authorId: String, authorName: String, picks: Int, 
  *   сколько раз выбран каждый автор в текущем круге; авторов, которых не выбирали, в карте нет
  * @param round
  *   номер круга, с 1. Круг заканчивается, когда выбран каждый автор, у которого остались фильмы
+ * @param last
+ *   автор последнего выбранного фильма, через границу круга тоже
  */
 final case class TrialState(
     strategy: TrialStrategy,
     pool: List[MoviePost],
     picks: Map[String, Int],
-    round: Int
+    round: Int,
+    last: Option[String]
 )
 
 object TrialState:
 
   /** Только что загруженный пул: первый круг, никого не выбирали. */
   def loaded(strategy: TrialStrategy, pool: List[MoviePost]): TrialState =
-    TrialState(strategy, pool, Map.empty, 1)
+    TrialState(strategy, pool, Map.empty, 1, None)
 
   val empty: TrialState = loaded(TrialStrategy.Simple, Nil)
 
@@ -77,13 +81,15 @@ object MovieTrial:
   /** Шансы фильмов пула по стратегии прогона. */
   def chances(state: TrialState): List[MovieChance] = state.strategy match
     case TrialStrategy.Simple         => MovieDraw.chances(state.pool)
-    case TrialStrategy.Authors(decay) => MovieDraw.authorChances(state.pool, state.picks, decay)
+    case TrialStrategy.Authors(decay) =>
+      MovieDraw.authorChances(state.pool, state.picks, decay, state.last)
 
   /** Авторы пула по убыванию шанса, при равенстве — по имени. */
   def authors(state: TrialState): List[AuthorChance] =
     val shares = state.strategy match
       case TrialStrategy.Simple         => MovieDraw.reactionShares(state.pool)
-      case TrialStrategy.Authors(decay) => MovieDraw.authorShares(state.pool, state.picks, decay)
+      case TrialStrategy.Authors(decay) =>
+        MovieDraw.authorShares(state.pool, state.picks, decay, state.last)
     state.pool
       .map(p => p.authorId -> p.authorName)
       .distinct
@@ -106,8 +112,9 @@ object MovieTrial:
   }
 
   /**
-   * Счётчики хранятся только для авторов, у которых остались фильмы. Когда каждый из них выбран в
-   * этом круге, счётчики обнуляются и начинается следующий круг.
+   * Автор выбранного фильма запоминается как последний. Счётчики хранятся только для авторов, у
+   * которых остались фильмы. Когда каждый из них выбран в этом круге, счётчики обнуляются и
+   * начинается следующий круг.
    */
   private def after(state: TrialState, movie: MovieChance): TrialState =
     val pool      = state.pool.filterNot(_.threadId === movie.threadId)
@@ -115,6 +122,7 @@ object MovieTrial:
     val picks     = state.picks
       .updatedWith(movie.authorId)(m => Some(m.getOrElse(0) + 1))
       .filter((author, _) => remaining.contains(author))
+    val last = Some(movie.authorId)
     if remaining.nonEmpty && remaining.forall(picks.contains) then
-      state.copy(pool = pool, picks = Map.empty, round = state.round + 1)
-    else state.copy(pool = pool, picks = picks)
+      state.copy(pool = pool, picks = Map.empty, round = state.round + 1, last = last)
+    else state.copy(pool = pool, picks = picks, last = last)

@@ -51,9 +51,9 @@ class MovieTrialSuite extends FunSuite:
 
     assertEquals(picks.map(_.movie.map(_.threadId)), List(Some("X1"), Some("Y3"), Some("X2")))
     assertEquals(picks.map(_.round), List(1, 1, 2))
-    // Второй выбор: x уже выбран, его вес 0.5 против 1 у y
+    // Второй выбор: x только что выбран и пропускает ход
     assertEquals(picks(1).authors.map(a => (a.authorId, a.picks)), List("y" -> 0, "x" -> 1))
-    assertEqualsDouble(picks(1).authors.map(_.chance).head, 2.0 / 3, 1e-9)
+    assertEquals(picks(1).authors.map(_.chance), List(1.0, 0.0))
     // После Y3 выбраны оба автора: круг 2, счётчики обнулены
     assertEquals(picks(2).authors.map(_.picks), List(0, 0))
     // X2 — последний фильм x: автор уходит из пула и из счётчиков
@@ -103,5 +103,25 @@ class MovieTrialSuite extends FunSuite:
     assertEquals(
       MovieTrial.authors(simple(pool)).map(a => (a.authorId, a.chance)),
       List("701" -> 0.875, "703" -> 0.125)
+    )
+  }
+
+  test("authors: no author is picked twice in a row while others are left") {
+    // decay 1: без запрета point 0 снова взял бы X2 сразу после X1
+    val pool = List(
+      MoviePost("X1", "X1", "x", "x", Nil, 10),
+      MoviePost("X2", "X2", "x", "x", Nil, 0),
+      MoviePost("X3", "X3", "x", "x", Nil, 0),
+      MoviePost("Y1", "Y1", "y", "y", Nil, 0),
+      MoviePost("Y2", "Y2", "y", "y", Nil, 0),
+      MoviePost("Z1", "Z1", "z", "z", Nil, 0),
+      MoviePost("Z2", "Z2", "z", "z", Nil, 0)
+    )
+    val start = TrialState.loaded(TrialStrategy.Authors(1.0), pool)
+    val picks = List.fill(7)(MovieTrial.pick(0.0)).sequence.runA(start).value
+    // В конце остаётся только z, ему можно подряд
+    assertEquals(
+      picks.flatMap(_.movie.map(_.threadId)),
+      List("X1", "Y1", "X2", "Y2", "X3", "Z1", "Z2")
     )
   }

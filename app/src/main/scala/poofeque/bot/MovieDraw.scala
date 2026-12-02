@@ -53,16 +53,17 @@ object MovieDraw:
     ends.zip(chances).find { case (end, _) => target < end }.map(_._2)
 
   /**
-   * Шансы стратегии `authors`: сначала выбирается автор, потом его фильм. Автор, которого в текущем
-   * круге выбрали `m` раз (`picks`, нет в карте — 0), весит `decay^m`. Фильм внутри автора весит
-   * `реакции + 1`, так что фильмы без реакций тоже участвуют. Порядок — как в [[chances]].
+   * Шансы стратегии `authors`: сначала выбирается автор по [[authorShares]], потом его фильм. Фильм
+   * внутри автора весит `реакции + 1`, так что фильмы без реакций тоже участвуют. Порядок — как в
+   * [[chances]].
    */
   def authorChances(
       posts: List[MoviePost],
       picks: Map[String, Int],
-      decay: Double
+      decay: Double,
+      last: Option[String]
   ): List[MovieChance] =
-    val shares = authorShares(posts, picks, decay)
+    val shares = authorShares(posts, picks, decay, last)
     posts
       .groupBy(_.authorId)
       .toList
@@ -84,16 +85,26 @@ object MovieDraw:
       .sortBy(c => (-c.chance, c.title))
 
   /**
-   * Доля автора в стратегии `authors`: `decay^m / Σ decay^m`. Считается одним делением, а не суммой
-   * шансов фильмов, поэтому у равных авторов доли совпадают точно.
+   * Доля автора в стратегии `authors`: вес автора от суммы весов. Автор, которого в текущем круге
+   * выбрали `m` раз (`picks`, нет в карте — 0), весит `decay^m`. Автор последнего выбранного фильма
+   * (`last`) весит 0, чтобы не выпасть два раза подряд, если только он не остался один.
+   *
+   * Доля считается одним делением, а не суммой шансов фильмов, поэтому у равных авторов доли
+   * совпадают точно.
    */
   def authorShares(
       posts: List[MoviePost],
       picks: Map[String, Int],
-      decay: Double
+      decay: Double,
+      last: Option[String]
   ): Map[String, Double] =
-    val weights = posts.map(_.authorId).distinct.map { author =>
-      author -> math.pow(decay, picks.getOrElse(author, 0).toDouble)
+    val authors = posts.map(_.authorId).distinct
+    val blocked = last.filter(_ => authors.sizeIs > 1)
+    val weights = authors.map { author =>
+      val weight =
+        if blocked.contains(author) then 0.0
+        else math.pow(decay, picks.getOrElse(author, 0).toDouble)
+      author -> weight
     }
     val total = weights.map(_._2).sum
     weights.map((author, w) => author -> (if total === 0.0 then 0.0 else w / total)).toMap

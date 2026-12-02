@@ -71,7 +71,7 @@ class MovieDrawSuite extends FunSuite:
     chances.find(_.threadId === id).fold(-1.0)(_.chance)
 
   test("authors: equal share per author, then reactions + 1 per film") {
-    val chances  = MovieDraw.authorChances(authorsPool, Map.empty, 0.5)
+    val chances  = MovieDraw.authorChances(authorsPool, Map.empty, 0.5, None)
     val expected = List(
       "a1" -> 1.0 / 3,
       "b1" -> 1.0 / 10,
@@ -86,11 +86,11 @@ class MovieDrawSuite extends FunSuite:
   }
 
   test("authors: each pick in the round multiplies the author's weight by decay") {
-    val soft = MovieDraw.authorChances(authorsPool, Map("boris" -> 1), 0.5)
+    val soft = MovieDraw.authorChances(authorsPool, Map("boris" -> 1), 0.5, None)
     assertEqualsDouble(chanceOf(soft, "a1"), 0.4, 1e-9)
     assertEqualsDouble(soft.filter(_.authorId === "boris").map(_.chance).sum, 0.2, 1e-9)
 
-    val strict = MovieDraw.authorChances(authorsPool, Map("boris" -> 1), 0.0)
+    val strict = MovieDraw.authorChances(authorsPool, Map("boris" -> 1), 0.0, None)
     assertEqualsDouble(chanceOf(strict, "a1"), 0.5, 1e-9)
     assertEqualsDouble(strict.filter(_.authorId === "boris").map(_.chance).sum, 0.0, 1e-9)
   }
@@ -110,4 +110,16 @@ class MovieDrawSuite extends FunSuite:
     val chances =
       List(MovieChance("a", "A", "1", "u1", 0, 0.3), MovieChance("b", "B", "2", "u2", 0, 0.3))
     assertEquals(MovieDraw.pickByChance(chances, 0.9).map(_.threadId), Some("b"))
+  }
+
+  test("authors: the author of the last pick sits out the next one") {
+    val chances = MovieDraw.authorChances(authorsPool, Map("boris" -> 1), 0.5, Some("boris"))
+    assertEqualsDouble(chances.filter(_.authorId === "boris").map(_.chance).sum, 0.0, 1e-9)
+    assertEqualsDouble(chanceOf(chances, "a1"), 0.5, 1e-9)
+  }
+
+  test("authors: the last author is not blocked when no one else is left") {
+    val alone  = authorsPool.filter(_.authorId === "boris")
+    val shares = MovieDraw.authorShares(alone, Map("boris" -> 3), 0.5, Some("boris"))
+    assertEquals(shares, Map("boris" -> 1.0))
   }
