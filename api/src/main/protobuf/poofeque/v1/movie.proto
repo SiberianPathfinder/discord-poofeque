@@ -31,6 +31,10 @@ message Movie {
   int32 reactions = 3;
   // Доля реакций фильма от всех реакций кандидатов, от 0 до 1.
   double chance = 4;
+  // Id автора поста: кто предложил фильм.
+  string author_id = 5;
+  // Username автора поста при последней синхронизации. Это логин, а не ник на сервере.
+  string author_name = 6;
 }
 
 message DrawRequest {

@@ -22,7 +22,7 @@ class MovieRpcSuite extends CatsEffectSuite:
 
   private val config = MovieConfigFixture.config
   private val tag    = MovieFixture.tag
-  private val alien  = Movie("1", "Alien", 3, 1.0)
+  private val alien  = Movie("1", "Alien", 3, 1.0, "701", "user701")
 
   private def rpc(
       gw: FakeDiscordGateway,
@@ -89,8 +89,8 @@ class MovieRpcSuite extends CatsEffectSuite:
 
   test("preview lists candidates by chance and changes nothing in Discord") {
     val two = List(
-      MoviePost("1", "Alien", "701", List(tag), 1),
-      MoviePost("3", "Brazil", "703", List(tag), 3)
+      MoviePost("1", "Alien", "701", "user701", List(tag), 1),
+      MoviePost("3", "Brazil", "703", "user703", List(tag), 3)
     )
     for
       gw    <- FakeDiscordGateway.create(Nil)
@@ -98,7 +98,13 @@ class MovieRpcSuite extends CatsEffectSuite:
       posts <- gw.posts.get
       tags  <- gw.tagEdits.get
     yield
-      assertEquals(resp.movies, List(Movie("3", "Brazil", 3, 0.75), Movie("1", "Alien", 1, 0.25)))
+      assertEquals(
+        resp.movies,
+        List(
+          Movie("3", "Brazil", 3, 0.75, "703", "user703"),
+          Movie("1", "Alien", 1, 0.25, "701", "user701")
+        )
+      )
       assertEquals(tags, Nil)
       assertEquals(posts, Nil)
   }

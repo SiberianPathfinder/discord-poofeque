@@ -1,0 +1,48 @@
+syntax = "proto3";
+
+package poofeque.v1;
+
+import "poofeque/v1/movie.proto";
+
+// Экспериментальный тестовый прогон киновочинга: серия розыгрышей по тем же шансам, что и
+// `MovieService.Draw`, но без Discord и без записи в БД.
+//
+// Прогон — состояние в памяти бота: пул фильмов, которые ещё не выбраны. `Load` заполняет пул,
+// каждый `Pick` выбирает фильм и убирает его из пула, как будто его посмотрели, `Void` пул
+// очищает. Пул один на весь бот и пропадает при рестарте.
+service MovieTrialService {
+  // Загружает в пул фильмы под тегом из БД, на момент последней синхронизации форума. Прежний
+  // пул заменяется.
+  //
+  // Ошибки: `invalid_argument`, если `tag_id` пуст; `internal`, если не удалось прочитать БД.
+  rpc Load(LoadRequest) returns (LoadResponse);
+
+  // Разыгрывает фильм среди пула и убирает его из пула. Фильмы без реакций не выбираются.
+  rpc Pick(PickRequest) returns (PickResponse);
+
+  // Очищает пул.
+  rpc Void(VoidRequest) returns (VoidResponse);
+}
+
+message LoadRequest {
+  // Тег фильмов, из которых выбираем. Обязателен.
+  string tag_id = 1;
+}
+
+message LoadResponse {
+  // Пул с шансами по убыванию шанса, при равенстве — по названию.
+  repeated Movie movies = 1;
+}
+
+message PickRequest {}
+
+message PickResponse {
+  // Выбранный фильм. Не задан, если в пуле не осталось фильмов с реакциями: тогда пул не меняется.
+  Movie movie = 1;
+  // Пул перед выбором с шансами, выбранный фильм тоже. Порядок — как в `LoadResponse`.
+  repeated Movie candidates = 2;
+}
+
+message VoidRequest {}
+
+message VoidResponse {}

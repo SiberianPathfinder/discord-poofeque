@@ -17,7 +17,7 @@ import poofeque.discord.rest.DiscordApiError
 /**
  * Фейк для тестов: отдаёт заданные вызовы и запросы подсказок, записывает регистрации и ответы.
  * Треды, реакции и теги берутся из переданных значений, посты записываются. Сообщения нет, если для
- * него не задано число реакций.
+ * него не задано число реакций. Username пользователя — `user<id>`.
  */
 final class FakeDiscordGateway private (
     input: List[Interaction],
@@ -31,7 +31,8 @@ final class FakeDiscordGateway private (
     val edits: Ref[IO, List[(Interaction, String)]],
     val posts: Ref[IO, List[(String, String)]],
     val suggestions: Ref[IO, List[(AutocompleteRequest, List[Choice])]],
-    val tagEdits: Ref[IO, List[(String, List[String])]]
+    val tagEdits: Ref[IO, List[(String, List[String])]],
+    val usernameLookups: Ref[IO, List[String]]
 ) extends DiscordGateway[IO]:
 
   def registerCommands(guildId: String, commands: List[SlashCommand]): IO[Unit] =
@@ -56,6 +57,9 @@ final class FakeDiscordGateway private (
 
   def forumThreads(guildId: String, forumId: String): IO[List[ForumThread]] =
     IO.pure(threads)
+
+  def username(userId: String): IO[String] =
+    usernameLookups.update(_ :+ userId).as(s"user$userId")
 
   def messageReactions(channelId: String, messageId: String): IO[Option[Int]] =
     IO.pure(reactions.get(messageId))
@@ -84,6 +88,7 @@ object FakeDiscordGateway:
       posts <- Ref.of[IO, List[(String, String)]](Nil)
       sugg  <- Ref.of[IO, List[(AutocompleteRequest, List[Choice])]](Nil)
       edits <- Ref.of[IO, List[(String, List[String])]](Nil)
+      users <- Ref.of[IO, List[String]](Nil)
     yield new FakeDiscordGateway(
       input,
       requests,
@@ -96,5 +101,6 @@ object FakeDiscordGateway:
       eds,
       posts,
       sugg,
-      edits
+      edits,
+      users
     )

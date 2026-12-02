@@ -109,6 +109,14 @@ final class DiscordRestClient[F[_]: MonadThrow](
     )
     decoded[ThreadListing](call((forumId, before, limit, auth)))
 
+  def user(userId: String): F[Either[DiscordApiError, DiscordUser]] =
+    val call = interpreter.toClientThrowDecodeFailures(
+      DiscordEndpoints.user,
+      Some(baseUri),
+      backend
+    )
+    decoded[DiscordUser](call((userId, auth)))
+
   def getMessage(channelId: String, messageId: String): F[Either[DiscordApiError, DiscordMessage]] =
     val call = interpreter.toClientThrowDecodeFailures(
       DiscordEndpoints.getMessage,

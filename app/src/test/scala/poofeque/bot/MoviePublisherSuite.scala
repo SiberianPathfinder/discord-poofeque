@@ -31,7 +31,7 @@ class MoviePublisherSuite extends CatsEffectSuite:
     }
 
   test("a published draw is recorded with all candidates and the new tag") {
-    val brazil = MoviePost("3", "Brazil", "703", List(tag), 0)
+    val brazil = MoviePost("3", "Brazil", "703", "user703", List(tag), 0)
     for
       gw       <- FakeDiscordGateway.create(Nil)
       store    <- InMemoryMovieStore.create(brazil :: MovieFixture.posts)
@@ -39,7 +39,11 @@ class MoviePublisherSuite extends CatsEffectSuite:
       recorded <- store.recorded.get
       alien    <- store.movies.get.map(_.get("1"))
     yield
-      val chances = List(MovieChance("1", "Alien", 3, 1.0), MovieChance("3", "Brazil", 0, 0.0))
+      val chances =
+        List(
+          MovieChance("1", "Alien", "701", "user701", 3, 1.0),
+          MovieChance("3", "Brazil", "703", "user703", 0, 0.0)
+        )
       assertEquals(outcome, MovieOutcome.Published(chances.head))
       assertEquals(recorded, List(Cinemawatching(tag, chances.head, chances, "502")))
       assertEquals(alien.map(_.tagIds), Some(List("502")))

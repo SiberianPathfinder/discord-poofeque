@@ -13,8 +13,8 @@ object MovieFixture:
 
   /** Единственный пост с тегом и реакциями: выбор детерминирован. */
   val posts: List[MoviePost] = List(
-    MoviePost("1", "Alien", "701", List(tag), 3),
-    MoviePost("2", "Other", "702", Nil, 5)
+    MoviePost("1", "Alien", "701", "user701", List(tag), 3),
+    MoviePost("2", "Other", "702", "user702", Nil, 5)
   )
 
   def publisher(

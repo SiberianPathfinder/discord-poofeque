@@ -1,5 +1,6 @@
 package poofeque.http
 
+import cats.effect.std.Random
 import cats.effect.{IO, Resource}
 import ch.qos.logback.classic.LoggerContext
 import io.circe.Json
@@ -18,7 +19,7 @@ import poofeque.bot.{
 }
 import poofeque.bot.discord.FakeDiscordGateway
 import poofeque.logging.LogbackLogLevels
-import poofeque.rpc.{AdminRpc, MovieRpc}
+import poofeque.rpc.{AdminRpc, MovieRpc, MovieTrialRpc}
 
 /**
  * HTTP-уровень: пути Connect, JSON, коды ошибок и `/health`. Логику сервисов проверяют их тесты.
@@ -36,10 +37,11 @@ class RoutesSuite extends CatsEffectSuite:
       publisher <- Resource.eval(MovieFixture.publisher(gw, store))
       logger    <- Resource.eval(LoggerFactory[IO].create)
       levels    <- Resource.eval(LogbackLogLevels.create[IO](new LoggerContext()))
+      trial     <- Resource.eval(Random.scalaUtilRandom[IO].flatMap(MovieTrialRpc.create(store, _)))
       config = MovieConfigFixture.config
       movie  = MovieRpc[IO](publisher, MovieCandidates[IO](store, logger), "123", config)
       sync   = ForumSync[IO](gw, store, logger, "123", config.forumId)
-      http <- Routes.httpApp(movie, AdminRpc[IO](levels, sync), logger)
+      http <- Routes.httpApp(movie, trial, AdminRpc[IO](levels, sync), logger)
     yield http
 
   private def run[A](request: Request[IO])(check: Response[IO] => IO[A]): IO[A] =
@@ -84,6 +86,12 @@ class RoutesSuite extends CatsEffectSuite:
 
   test("AdminService is served next to MovieService") {
     run(call("AdminService/ListLogLevels", Json.obj())) { resp =>
+      IO(assertEquals(resp.status, Status.Ok))
+    }
+  }
+
+  test("MovieTrialService is served next to MovieService") {
+    run(call("MovieTrialService/Pick", Json.obj())) { resp =>
       IO(assertEquals(resp.status, Status.Ok))
     }
   }

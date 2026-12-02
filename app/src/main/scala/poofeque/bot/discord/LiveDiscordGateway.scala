@@ -82,6 +82,9 @@ final class LiveDiscordGateway[F[_]: MonadThrow](
       inForum = (active.threads ++ archived).filter(_.parentId.exists(_ === forumId))
     yield inForum.distinctBy(_.id).map(t => ForumThread(t.id, t.name, t.ownerId, t.appliedTags))
 
+  def username(userId: String): F[String] =
+    rest.user(userId).flatMap(orRaise).map(_.username)
+
   def messageReactions(channelId: String, messageId: String): F[Option[Int]] =
     rest.getMessage(channelId, messageId).flatMap {
       case Right(message) => Option(message.reactionCount).pure[F]

@@ -42,6 +42,9 @@ trait DiscordGateway[F[_]]:
   /** Треды форума, активные и архивные. */
   def forumThreads(guildId: String, forumId: String): F[List[ForumThread]]
 
+  /** Username пользователя: уникальный логин, а не ник на сервере. */
+  def username(userId: String): F[String]
+
   /** Сумма реакций на сообщение по всем эмодзи, боты учитываются. `None`, если сообщения нет. */
   def messageReactions(channelId: String, messageId: String): F[Option[Int]]
 

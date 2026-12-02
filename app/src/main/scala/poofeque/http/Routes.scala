@@ -8,6 +8,7 @@ import org.http4s.{HttpApp, HttpRoutes}
 import org.typelevel.log4cats.Logger
 import poofeque.v1.admin.AdminServiceConnect
 import poofeque.v1.movie.MovieServiceConnect
+import poofeque.v1.movie_trial.MovieTrialServiceConnect
 
 /**
  * HTTP-сервер бота. `GET /health` для Docker, остальное — Connect-сервисы из `api`: `POST
@@ -17,6 +18,7 @@ object Routes:
 
   def httpApp(
       movie: MovieServiceConnect.SimpleService[IO],
+      trial: MovieTrialServiceConnect.SimpleService[IO],
       admin: AdminServiceConnect.SimpleService[IO],
       logger: Logger[IO]
   ): Resource[IO, HttpApp[IO]] =
@@ -28,6 +30,7 @@ object Routes:
     ConnectHttp4sRouteBuilder
       .forServices(
         MovieServiceConnect.bind(movie, errors),
+        MovieTrialServiceConnect.bind(trial, errors),
         AdminServiceConnect.bind(admin, errors)
       )
       .withAdditionalRoutes(health)

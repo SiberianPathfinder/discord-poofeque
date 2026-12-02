@@ -50,7 +50,8 @@ object Migrations:
 
   /** Миграции по возрастанию версии. Новая миграция — новый файл и строка здесь. */
   val All: List[Migration] = List(
-    Migration(1, "movies")
+    Migration(1, "movies"),
+    Migration(2, "author_names")
   )
 
   private val Lock: Command[Void] =
