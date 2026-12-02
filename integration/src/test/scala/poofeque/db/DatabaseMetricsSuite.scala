@@ -12,8 +12,8 @@ class DatabaseMetricsSuite extends CatsEffectSuite:
 
   private val Summary = AttributeKey.stringKey("db.query.summary")
 
-  private val alien  = MoviePost("1", "Alien", "701", List("200"), 3)
-  private val chance = MovieChance("1", "Alien", 3, 1.0)
+  private val alien  = MoviePost("1", "Alien", "701", "user701", List("200"), 3)
+  private val chance = MovieChance("1", "Alien", "701", "user701", 3, 1.0)
 
   test("every query of the bot records its summary in db.client.operation.duration") {
     MetricsTestkit.inMemory[IO]().use { testkit =>

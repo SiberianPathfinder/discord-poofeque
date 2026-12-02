@@ -18,9 +18,9 @@ class SkunkMovieStoreSuite extends CatsEffectSuite:
       .use(_.execute(sql"truncate cinemawatching_candidates, cinemawatchings, movies".command))
       .as(SkunkMovieStore[IO](db()))
 
-  private val alien  = MoviePost("1", "Alien", "701", List("200"), 3)
-  private val brazil = MoviePost("3", "Brazil", "703", List("200", "201"), 1)
-  private val heat   = MoviePost("4", "Heat", "704", Nil, 7)
+  private val alien  = MoviePost("1", "Alien", "701", "user701", List("200"), 3)
+  private val brazil = MoviePost("3", "Brazil", "703", "user703", List("200", "201"), 1)
+  private val heat   = MoviePost("4", "Heat", "704", "user704", Nil, 7)
 
   test("tagged returns the synced posts with the tag") {
     for
@@ -37,7 +37,8 @@ class SkunkMovieStoreSuite extends CatsEffectSuite:
   }
 
   test("sync overwrites changed posts") {
-    val renamed = alien.copy(title = "Aliens", tagIds = List("201"), reactions = 9)
+    val renamed =
+      alien.copy(title = "Aliens", authorName = "ripley", tagIds = List("201"), reactions = 9)
     for
       s      <- store
       _      <- s.sync(List(alien))
@@ -67,7 +68,11 @@ class SkunkMovieStoreSuite extends CatsEffectSuite:
   }
 
   test("record keeps the draw with its candidates and retags the movie") {
-    val chances = List(MovieChance("1", "Alien", 3, 0.75), MovieChance("3", "Brazil", 1, 0.25))
+    val chances =
+      List(
+        MovieChance("1", "Alien", "701", "user701", 3, 0.75),
+        MovieChance("3", "Brazil", "703", "user703", 1, 0.25)
+      )
     for
       s    <- store
       _    <- s.sync(List(alien, brazil))
@@ -92,7 +97,7 @@ class SkunkMovieStoreSuite extends CatsEffectSuite:
   }
 
   test("each draw gets its own id") {
-    val chances = List(MovieChance("1", "Alien", 3, 1.0))
+    val chances = List(MovieChance("1", "Alien", "701", "user701", 3, 1.0))
     for
       s   <- store
       _   <- s.sync(List(alien))

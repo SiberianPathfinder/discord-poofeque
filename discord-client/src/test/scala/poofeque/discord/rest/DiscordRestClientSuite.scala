@@ -169,3 +169,15 @@ class DiscordRestClientSuite extends CatsEffectSuite:
         case other => fail(s"unexpected result: $other")
       }
   }
+
+  test("user decodes the username with the bot token") {
+    val body    = """{"id":"701","username":"ripley","global_name":"Ellen","discriminator":"0"}"""
+    val backend = stub
+      .whenRequestMatches(req =>
+        req.uri.path === List("api", "v10", "users", "701") &&
+          req.headers.exists(h => h.name === "Authorization" && h.value === s"Bot $token")
+      )
+      .thenRespondAdjust(body, StatusCode.Ok)
+
+    client(backend).user("701").map(assertEquals(_, Right(DiscordUser("701", "ripley"))))
+  }

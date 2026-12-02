@@ -150,6 +150,12 @@ object ThreadListing:
     yield ThreadListing(threads, hasMore.getOrElse(false))
   }
 
+/** Пользователь Discord. `username` — уникальный логин, а не ник на сервере. */
+final case class DiscordUser(id: String, username: String)
+
+object DiscordUser:
+  given Decoder[DiscordUser] = deriveDecoder
+
 /** Сообщение с реакциями. `reactionCount` — сумма `count` по всем эмодзи. */
 final case class DiscordMessage(id: String, reactionCount: Int)
 

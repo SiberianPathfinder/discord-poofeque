@@ -34,7 +34,7 @@ import poofeque.discord.rest.{
 }
 import poofeque.http.Routes
 import poofeque.logging.{LogbackLogLevels, LogLevels}
-import poofeque.rpc.{AdminRpc, MovieRpc}
+import poofeque.rpc.{AdminRpc, MovieRpc, MovieTrialRpc}
 import poofeque.telemetry.{RuntimeMetrics, Telemetry}
 import scala.concurrent.duration.{DurationInt, FiniteDuration}
 import sttp.client4.http4s.Http4sBackend
@@ -129,6 +129,7 @@ object Main extends IOApp:
         drawDuration
       )
       sync = ForumSync[IO](gateway, store, Logger[IO], config.guildId, config.movie.forumId)
+      trial   <- MovieTrialRpc.create[IO](store, random)
       created <- PoofequeBot
         .create[IO](
           gateway,
@@ -143,7 +144,7 @@ object Main extends IOApp:
         case Right(bot)  =>
           val movie = MovieRpc[IO](publisher, candidates, config.guildId, config.movie)
           Routes
-            .httpApp(movie, AdminRpc[IO](levels, sync), Logger[IO])
+            .httpApp(movie, trial, AdminRpc[IO](levels, sync), Logger[IO])
             .use(serve(initialSync(sync).background.surround(bot.run), _))
     yield code
 

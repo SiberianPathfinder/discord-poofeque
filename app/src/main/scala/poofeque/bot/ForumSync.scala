@@ -12,8 +12,9 @@ import poofeque.discord.ForumThread
 final case class ForumSyncReport(movies: Int, removed: Int)
 
 /**
- * Полная синхронизация форума с фильмами: читает все треды и реакции на их первые сообщения и
- * сохраняет снимок в [[MovieStore]]. Запускается на старте бота и через `AdminService.SyncForum`.
+ * Полная синхронизация форума с фильмами: читает все треды, реакции на их первые сообщения и
+ * username авторов (один запрос на автора) и сохраняет снимок в [[MovieStore]]. Запускается на
+ * старте бота и через `AdminService.SyncForum`.
  */
 final class ForumSync[F[_]: Monad](
     gateway: DiscordGateway[F],
@@ -26,18 +27,29 @@ final class ForumSync[F[_]: Monad](
   def run: F[ForumSyncReport] =
     for
       threads <- gateway.forumThreads(guildId, forumId)
-      posts   <- threads.traverse(post).map(_.flatten)
+      posts   <- threads.groupBy(_.ownerId).toList.flatTraverse { (authorId, own) =>
+        gateway.username(authorId).flatMap(name => own.traverse(post(name, _)).map(_.flatten))
+      }
       removed <- store.sync(posts)
       report = ForumSyncReport(posts.size, removed)
       _ <- logger.info(s"forum sync: ${report.movies} films, ${report.removed} removed")
     yield report
 
   /** Пост с реакциями. Тред без первого сообщения фильмом не считается. */
-  private def post(thread: ForumThread): F[Option[MoviePost]] =
+  private def post(authorName: String, thread: ForumThread): F[Option[MoviePost]] =
     gateway.messageReactions(thread.id, thread.id).flatMap {
       case Some(reactions) =>
         Monad[F].pure(
-          Some(MoviePost(thread.id, thread.name, thread.ownerId, thread.appliedTags, reactions))
+          Some(
+            MoviePost(
+              thread.id,
+              thread.name,
+              thread.ownerId,
+              authorName,
+              thread.appliedTags,
+              reactions
+            )
+          )
         )
       case None =>
         logger

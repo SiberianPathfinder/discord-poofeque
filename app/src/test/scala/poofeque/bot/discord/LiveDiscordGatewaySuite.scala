@@ -78,6 +78,13 @@ class LiveDiscordGatewaySuite extends CatsEffectSuite:
     )
   }
 
+  test("username reads the user from Discord") {
+    val backend = stub
+      .whenRequestMatches(_.uri.path.endsWith(List("users", "701")))
+      .thenRespondAdjust("""{"id":"701","username":"ripley"}""", StatusCode.Ok)
+    live(backend).flatMap(_.username("701")).map(assertEquals(_, "ripley"))
+  }
+
   test("messageReactions sums the counts of all emoji, bots included") {
     val backend = stub
       .whenRequestMatches(_.uri.path.endsWith(List("messages", "1")))

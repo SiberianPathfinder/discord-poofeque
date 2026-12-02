@@ -59,4 +59,11 @@ final class MovieRpc[F[_]: MonadThrow](
 object MovieRpc:
 
   def movie(chance: MovieChance): Movie =
-    Movie(chance.threadId, chance.title, chance.reactions, chance.chance)
+    Movie(
+      chance.threadId,
+      chance.title,
+      chance.reactions,
+      chance.chance,
+      chance.authorId,
+      chance.authorName
+    )

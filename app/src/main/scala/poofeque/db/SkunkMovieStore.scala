@@ -58,19 +58,20 @@ object SkunkMovieStore:
     _text.imap(_.flattenTo(List))(Arr.fromFoldable(_))
 
   private val post: Codec[MoviePost] =
-    (text *: text *: text *: textList *: int4).to[MoviePost]
+    (text *: text *: text *: text *: textList *: int4).to[MoviePost]
 
   /** Пост, вернувшийся на форум, снова участвует в розыгрыше. */
   private def Upsert(n: Int): Command[List[MoviePost]] =
-    sql"""insert into movies (thread_id, title, author_id, tag_ids, reactions)
+    sql"""insert into movies (thread_id, title, author_id, author_name, tag_ids, reactions)
           values ${post.values.list(n)}
           on conflict (thread_id) do update set
-            title      = excluded.title,
-            author_id  = excluded.author_id,
-            tag_ids    = excluded.tag_ids,
-            reactions  = excluded.reactions,
-            synced_at  = now(),
-            removed_at = null""".command.withQuerySummary("upsert movies")
+            title       = excluded.title,
+            author_id   = excluded.author_id,
+            author_name = excluded.author_name,
+            tag_ids     = excluded.tag_ids,
+            reactions   = excluded.reactions,
+            synced_at   = now(),
+            removed_at  = null""".command.withQuerySummary("upsert movies")
 
   private val MarkRemoved: Command[Void] =
     sql"""update movies set removed_at = now()
@@ -78,7 +79,7 @@ object SkunkMovieStore:
       .withQuerySummary("mark removed movies")
 
   private val Tagged: Query[String, MoviePost] =
-    sql"""select thread_id, title, author_id, tag_ids, reactions from movies
+    sql"""select thread_id, title, author_id, author_name, tag_ids, reactions from movies
           where removed_at is null and $text = any(tag_ids)"""
       .query(post)
       .withQuerySummary("select tagged movies")

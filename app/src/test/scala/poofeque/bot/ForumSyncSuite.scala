@@ -31,11 +31,24 @@ class ForumSyncSuite extends CatsEffectSuite:
       assertEquals(
         movies.values.toList.sortBy(_.threadId),
         List(
-          MoviePost("1", "Alien", "701", List("200"), 2),
-          MoviePost("3", "Brazil", "703", List("200", "201"), 0),
-          MoviePost("4", "Heat", "704", Nil, 7)
+          MoviePost("1", "Alien", "701", "user701", List("200"), 2),
+          MoviePost("3", "Brazil", "703", "user703", List("200", "201"), 0),
+          MoviePost("4", "Heat", "704", "user704", Nil, 7)
         )
       )
+  }
+
+  test("asks Discord for each author's username once") {
+    val twice = threads :+ ForumThread("5", "Ran", "701", List("200"))
+    for
+      gw      <- FakeDiscordGateway.create(Nil, twice, Map("1" -> 2, "3" -> 0, "4" -> 7, "5" -> 1))
+      store   <- InMemoryMovieStore.create()
+      _       <- sync(gw, store)
+      lookups <- gw.usernameLookups.get
+      ran     <- store.movies.get.map(_.get("5"))
+    yield
+      assertEquals(lookups.sorted, List("701", "703", "704"))
+      assertEquals(ran.map(_.authorName), Some("user701"))
   }
 
   test("a thread without a first message is not a film") {

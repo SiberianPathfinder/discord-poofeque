@@ -4,9 +4,17 @@ import cats.syntax.eq.*
 import java.util.Locale
 
 /**
- * Фильм с шансом появления. `chance` — доля реакций фильма от всех реакций выборки, от 0 до 1.
+ * Фильм с шансом появления. `authorId` и `authorName` — id и username того, кто предложил фильм,
+ * `chance` — доля реакций фильма от всех реакций выборки, от 0 до 1.
  */
-final case class MovieChance(threadId: String, title: String, reactions: Int, chance: Double):
+final case class MovieChance(
+    threadId: String,
+    title: String,
+    authorId: String,
+    authorName: String,
+    reactions: Int,
+    chance: Double
+):
 
   /** Шанс в процентах с одним знаком после запятой, например `33.3%`. */
   def percent: String = "%.1f%%".formatLocal(Locale.ROOT, chance * 100)
@@ -23,7 +31,14 @@ object MovieDraw:
     posts
       .map { post =>
         val chance = if total === 0 then 0.0 else post.reactions.toDouble / total
-        MovieChance(post.threadId, post.title, post.reactions, chance)
+        MovieChance(
+          post.threadId,
+          post.title,
+          post.authorId,
+          post.authorName,
+          post.reactions,
+          chance
+        )
       }
       .sortBy(c => (-c.chance, c.title))
 

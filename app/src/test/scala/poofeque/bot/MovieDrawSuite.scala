@@ -5,7 +5,7 @@ import munit.FunSuite
 class MovieDrawSuite extends FunSuite:
 
   private def post(id: String, name: String, reactions: Int) =
-    MoviePost(id, name, "700", List("tag"), reactions)
+    MoviePost(id, name, "700", "user700", List("tag"), reactions)
 
   private val posts = List(post("a", "Alien", 3), post("b", "Brazil", 1))
 

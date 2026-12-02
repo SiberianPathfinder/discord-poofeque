@@ -102,6 +102,14 @@ object DiscordEndpoints:
       .out(stringBody)
       .errorOut(statusCode.and(stringBody))
 
+  /** Пользователь: `GET /users/{user}`. Отвечает и на тех, кто не состоит в гильдиях бота. */
+  val user =
+    endpoint.get
+      .in("users" / path[String]("userId"))
+      .in(header[String]("Authorization"))
+      .out(stringBody)
+      .errorOut(statusCode.and(stringBody))
+
   /** Одно сообщение: `GET /channels/{channel}/messages/{message}`. */
   val getMessage =
     endpoint.get

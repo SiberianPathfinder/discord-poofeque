@@ -9,6 +9,8 @@ package poofeque.bot
  *   название поста
  * @param authorId
  *   id автора поста
+ * @param authorName
+ *   username автора на момент синхронизации
  * @param tagIds
  *   теги поста
  * @param reactions
@@ -18,6 +20,7 @@ final case class MoviePost(
     threadId: String,
     title: String,
     authorId: String,
+    authorName: String,
     tagIds: List[String],
     reactions: Int
 )
