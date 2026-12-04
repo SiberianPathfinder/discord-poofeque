@@ -56,20 +56,20 @@ class MovieTrialSuite extends FunSuite:
     assertEquals(picks(1).authors.map(_.chance), List(1.0, 0.0))
     // После Y3 выбраны оба автора: круг 2, счётчики обнулены
     assertEquals(picks(2).authors.map(_.picks), List(0, 0))
-    // X2 — последний фильм x: автор уходит из пула и из счётчиков
-    assertEquals(state.picks, Map.empty[String, Int])
-    assertEquals(state.round, 2)
+    // X2 — последний фильм x: автор уходит из пула, но счётчик у него остаётся
+    assertEquals(state.counters.picks, Map("x" -> 1))
+    assertEquals(state.counters.round, 2)
   }
 
-  test("authors: an author without films left drops out of the counters") {
+  test("authors: an author without films left keeps the counter but does not hold the round") {
     val start           = authors(List(by("x", "X1"), by("y", "Y1"), by("y", "Y2")))
     val (state, picked) = MovieTrial.pick(0.0).run(start).value
     assertEquals(picked.movie.map(_.threadId), Some("X1"))
-    assertEquals(state.picks, Map.empty)
-    assertEquals(state.round, 1)
+    assertEquals(state.counters.picks, Map("x" -> 1))
+    assertEquals(state.counters.round, 1)
 
     val (next, _) = MovieTrial.pick(0.0).run(state).value
-    assertEquals(next.round, 2)
+    assertEquals(next.counters.round, 2)
   }
 
   test("authors: films without reactions are picked too") {

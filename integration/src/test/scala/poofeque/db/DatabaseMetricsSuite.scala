@@ -23,7 +23,7 @@ class DatabaseMetricsSuite extends CatsEffectSuite:
           _       <- sessions.use(Migrations[IO](Migrations.All, Postgres.NoLogger).run)
           _       <- store.sync(List(alien))
           _       <- store.tagged("200")
-          _       <- store.record(Cinemawatching("200", chance, List(chance), "502"))
+          _       <- store.record(Cinemawatching("200", chance, List(chance), "502", Set()))
           metrics <- testkit.collectMetrics
         yield
           val summaries = metrics

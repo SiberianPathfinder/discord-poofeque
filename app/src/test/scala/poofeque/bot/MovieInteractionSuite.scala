@@ -102,11 +102,11 @@ class MovieInteractionSuite extends CatsEffectSuite:
       )
   }
 
-  test("no films with reactions means no retag and no announcement") {
+  test("no films under the tag means no retag and no announcement") {
     val c = call()
     for
       gw    <- FakeDiscordGateway.create(List(c))
-      m     <- movie(gw, MovieFixture.posts.map(_.copy(reactions = 0)))
+      m     <- movie(gw, MovieFixture.posts.map(_.copy(tagIds = Nil)))
       _     <- m.handle(c)
       tags  <- gw.tagEdits.get
       posts <- gw.posts.get

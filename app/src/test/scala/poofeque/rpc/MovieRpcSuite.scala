@@ -60,7 +60,7 @@ class MovieRpcSuite extends CatsEffectSuite:
   test("draw reports no films without retagging or announcing") {
     for
       gw   <- FakeDiscordGateway.create(Nil)
-      resp <- rpc(gw, MovieFixture.posts.map(_.copy(reactions = 0)))
+      resp <- rpc(gw, MovieFixture.posts.map(_.copy(tagIds = Nil)))
         .flatMap(_.draw(DrawRequest(tag)))
       posts <- gw.posts.get
       tags  <- gw.tagEdits.get
@@ -87,22 +87,25 @@ class MovieRpcSuite extends CatsEffectSuite:
     yield assertEquals(result, Left(ConnectException(Code.InvalidArgument, "tag_id is required")))
   }
 
-  test("preview lists candidates by chance and changes nothing in Discord") {
-    val two = List(
+  test("preview lists candidates by the authors chance and changes nothing in Discord") {
+    // Авторы поровну, внутри 703 фильмы с весами 3 + 1 и 0 + 1
+    val three = List(
       MoviePost("1", "Alien", "701", "user701", List(tag), 1),
-      MoviePost("3", "Brazil", "703", "user703", List(tag), 3)
+      MoviePost("3", "Brazil", "703", "user703", List(tag), 3),
+      MoviePost("5", "Casino", "703", "user703", List(tag), 0)
     )
     for
       gw    <- FakeDiscordGateway.create(Nil)
-      resp  <- rpc(gw, two).flatMap(_.preview(PreviewRequest(tag)))
+      resp  <- rpc(gw, three).flatMap(_.preview(PreviewRequest(tag)))
       posts <- gw.posts.get
       tags  <- gw.tagEdits.get
     yield
       assertEquals(
         resp.movies,
         List(
-          Movie("3", "Brazil", 3, 0.75, "703", "user703"),
-          Movie("1", "Alien", 1, 0.25, "701", "user701")
+          Movie("1", "Alien", 1, 0.5, "701", "user701"),
+          Movie("3", "Brazil", 3, 0.4, "703", "user703"),
+          Movie("5", "Casino", 0, 0.1, "703", "user703")
         )
       )
       assertEquals(tags, Nil)

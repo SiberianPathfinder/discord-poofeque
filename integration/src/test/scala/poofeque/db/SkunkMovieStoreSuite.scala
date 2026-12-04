@@ -2,7 +2,7 @@ package poofeque.db
 
 import cats.effect.IO
 import munit.{AnyFixture, CatsEffectSuite}
-import poofeque.bot.{Cinemawatching, MovieChance, MoviePost}
+import poofeque.bot.{AuthorPick, Cinemawatching, MovieChance, MoviePost}
 import skunk.codec.all.{float8, int4, int8, text}
 import skunk.implicits.*
 
@@ -76,7 +76,7 @@ class SkunkMovieStoreSuite extends CatsEffectSuite:
     for
       s    <- store
       _    <- s.sync(List(alien, brazil))
-      _    <- s.record(Cinemawatching("200", chances.head, chances, "502"))
+      _    <- s.record(Cinemawatching("200", chances.head, chances, "502", Set("703")))
       rows <- db().use(
         _.execute(sql"select tag_id, thread_id from cinemawatchings".query(text *: text))
       )
@@ -101,10 +101,54 @@ class SkunkMovieStoreSuite extends CatsEffectSuite:
     for
       s   <- store
       _   <- s.sync(List(alien))
-      _   <- s.record(Cinemawatching("200", chances.head, chances, "502"))
-      _   <- s.record(Cinemawatching("502", chances.head, chances, "503"))
+      _   <- s.record(Cinemawatching("200", chances.head, chances, "502", Set("703")))
+      _   <- s.record(Cinemawatching("502", chances.head, chances, "503", Set()))
       ids <- db().use(
         _.execute(sql"select distinct cinemawatching_id from cinemawatching_candidates".query(int8))
       )
     yield assertEquals(ids.size, 2)
+  }
+
+  test("unwatched skips removed, already drawn and watched-tagged posts") {
+    val chances = List(MovieChance("1", "Alien", "701", "user701", 3, 1.0))
+    val watched = heat.copy(tagIds = List("502"))
+    val gone    = MoviePost("5", "Casino", "705", "user705", List("200"), 0)
+    for
+      s      <- store
+      _      <- s.sync(List(alien, brazil, watched, gone))
+      _      <- s.sync(List(alien, brazil, watched))
+      before <- s.unwatched("502")
+      _      <- s.record(Cinemawatching("200", chances.head, chances, "503", Set("703")))
+      after  <- s.unwatched("502")
+    yield
+      assertEquals(before.map(_.threadId).sorted, List("1", "3"))
+      assertEquals(after, List(brazil))
+  }
+
+  test("author picks come from authors draws in order with their remaining authors") {
+    def chance(post: MoviePost) =
+      MovieChance(post.threadId, post.title, post.authorId, post.authorName, post.reactions, 0.5)
+    val (a, b, h) = (chance(alien), chance(brazil), chance(heat))
+    for
+      s <- store
+      _ <- s.sync(List(alien, brazil, heat))
+      // Розыгрыш до перехода на authors в счётчики не входит
+      _ <- db().use(
+        _.execute(
+          sql"""insert into cinemawatchings (tag_id, thread_id, strategy)
+                values ('200', '3', 'simple')""".command
+        )
+      )
+      _     <- s.record(Cinemawatching("200", a, List(a, b), "502", Set("703", "704")))
+      _     <- s.record(Cinemawatching("201", b, List(b), "502", Set("704")))
+      _     <- s.record(Cinemawatching("202", h, List(h), "502", Set()))
+      picks <- s.authorPicks
+    yield assertEquals(
+      picks,
+      List(
+        AuthorPick("701", Set("703", "704")),
+        AuthorPick("703", Set("704")),
+        AuthorPick("704", Set())
+      )
+    )
   }

@@ -6,6 +6,7 @@ import cats.effect.std.Random
 import cats.syntax.applicative.*
 import cats.syntax.applicativeError.*
 import cats.syntax.either.*
+import cats.syntax.eq.*
 import cats.syntax.flatMap.*
 import cats.syntax.functor.*
 import java.util.concurrent.TimeUnit
@@ -42,12 +43,15 @@ final class MoviePublisher[F[_]: MonadThrow: Clock](
     for
       chances <- candidates.chances(input.tagId)
       point   <- random.nextDouble
-      outcome <- MovieDraw.pick(chances, point) match
+      outcome <- MovieDraw.pickByChance(chances, point) match
         case None        => MovieOutcome.NoFilms.pure[F]
         case Some(movie) => publish(input, movie, chances)
     yield outcome
 
-  /** История пишется до анонса: если БД недоступна, анонса без записи не будет. */
+  /**
+   * История пишется до анонса: если БД недоступна, анонса без записи не будет. Посмотренными, кроме
+   * выпавших раньше, считаются фильмы с тегом замены из конфига, а не из запроса.
+   */
   private def publish(
       input: MovieInput,
       movie: MovieChance,
@@ -55,7 +59,14 @@ final class MoviePublisher[F[_]: MonadThrow: Clock](
   ): F[MovieOutcome] =
     gateway.setThreadTags(movie.threadId, List(input.replacementTagId)).attempt.flatMap {
       case Right(_) =>
-        store.record(Cinemawatching(input.tagId, movie, chances, input.replacementTagId)) >>
+        store
+          .unwatched(config.replacementTagId)
+          .map(_.filterNot(_.threadId === movie.threadId).map(_.authorId).toSet)
+          .flatMap { remaining =>
+            store.record(
+              Cinemawatching(input.tagId, movie, chances, input.replacementTagId, remaining)
+            )
+          } >>
           gateway
             .postMessage(
               input.channelId,
