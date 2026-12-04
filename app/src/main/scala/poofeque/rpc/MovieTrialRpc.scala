@@ -9,7 +9,7 @@ import cats.syntax.flatMap.*
 import cats.syntax.functor.*
 import connectrpc.Code
 import me.ivovk.connect_rpc_scala.ConnectException
-import poofeque.bot.{AuthorChance, MovieStore, MovieTrial, TrialState, TrialStrategy}
+import poofeque.bot.{AuthorChance, MovieDraw, MovieStore, MovieTrial, TrialState, TrialStrategy}
 import poofeque.v1.movie_trial.{
   Author,
   LoadRequest,
@@ -62,7 +62,7 @@ final class MovieTrialRpc[F[_]: MonadThrow](
 
   private def strategy(requested: LoadRequest.Strategy): F[TrialStrategy] = requested match
     case LoadRequest.Strategy.Authors(authors) =>
-      val decay = authors.decay.getOrElse(MovieTrialRpc.DefaultDecay)
+      val decay = authors.decay.getOrElse(MovieDraw.Decay)
       // NaN не проходит ни одно сравнение
       if decay >= 0 && decay <= 1 then TrialStrategy.Authors(decay).pure
       else invalid("decay must be between 0 and 1")
@@ -72,9 +72,6 @@ final class MovieTrialRpc[F[_]: MonadThrow](
     ConnectException(Code.InvalidArgument, message).raiseError
 
 object MovieTrialRpc:
-
-  /** `decay` стратегии `authors`, если запрос его не задал. */
-  val DefaultDecay: Double = 0.5
 
   /** Пустой прогон. */
   def create[F[_]: MonadThrow: Ref.Make](

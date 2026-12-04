@@ -90,7 +90,7 @@ final class MovieInteraction[F[_]: MonadThrow](
 
   private val FilteringText = "🔍 filtering..."
   private val NotInGuild    = "❌ Команда работает только на сервере"
-  private val NoFilms       = "🤷 Нет фильмов с реакциями под этим тегом"
+  private val NoFilms       = "🤷 Нет фильмов под этим тегом"
 
   /** Больше вариантов Discord не примет. */
   private val MaxChoices = 25

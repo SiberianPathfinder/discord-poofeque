@@ -17,7 +17,8 @@ Discord-бот для одного сервера на Scala 3 и cats-effect.
 
 - **Миграции** — SQL-файлы в [`app/src/main/resources/db/migration`](app/src/main/resources/db/migration), бот применяет их на старте одной транзакцией и записывает в `schema_migrations`. Новая миграция — новый файл `V<версия>__<имя>.sql` и строка в `Migrations.All`; применённые файлы не меняются.
 - **Синхронизация форума** — полная: на старте бота и по `AdminService/SyncForum`. Розыгрыш форум не читает, поэтому видит посты и реакции на момент последней синхронизации: чтобы учесть свежие голоса, перед розыгрышем вызовите `SyncForum`.
-- **Таблицы**: `movies` — посты форума (пропавшие с форума помечаются `removed_at`), `cinemawatchings` — состоявшиеся розыгрыши, `cinemawatching_candidates` — все кандидаты каждого розыгрыша с реакциями и шансом.
+- **Таблицы**: `movies` — посты форума (пропавшие с форума помечаются `removed_at`), `cinemawatchings` — состоявшиеся розыгрыши со стратегией (`simple` до перехода на авторов, `authors` после), `cinemawatching_candidates` — все кандидаты каждого розыгрыша с реакциями и шансом.
+- **Розыгрыш** — стратегия `authors` (описание в [`movie.proto`](api/src/main/protobuf/poofeque/v1/movie.proto)): сначала автор, потом его фильм. Теги в счётчиках авторов не участвуют, круг идёт по всему форуму. Счётчики не хранятся отдельно, а восстанавливаются из `cinemawatchings`: в каждом розыгрыше `authors` записаны авторы, у которых после него остались непросмотренные фильмы (`remaining_authors`).
 
 ## API
 
@@ -38,7 +39,8 @@ curl -s localhost:8080/poofeque.v1.MovieService/Preview \
   -H 'Content-Type: application/json' -d '{"tagId": "123"}'
 
 # Тестовый прогон без Discord и истории: загрузить пул, выбирать по одному, очистить.
-# Стратегия по умолчанию — simple, как в Draw. Стратегия authors: сначала автор, потом его фильм.
+# Стратегия по умолчанию — simple, прежний розыгрыш по реакциям; authors — как в Draw, но с
+# чистыми счётчиками.
 curl -s localhost:8080/poofeque.v1.MovieTrialService/Load \
   -H 'Content-Type: application/json' -d '{"tagId": "123"}'
 curl -s localhost:8080/poofeque.v1.MovieTrialService/Load \

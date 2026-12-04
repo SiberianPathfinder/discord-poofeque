@@ -5,7 +5,7 @@ import java.util.Locale
 
 /**
  * Фильм с шансом появления. `authorId` и `authorName` — id и username того, кто предложил фильм,
- * `chance` — доля реакций фильма от всех реакций выборки, от 0 до 1.
+ * `chance` — шанс выпасть по стратегии розыгрыша, от 0 до 1.
  */
 final case class MovieChance(
     threadId: String,
@@ -21,6 +21,9 @@ final case class MovieChance(
 
 /** Чистые функции жеребьёвки: шансы по числу реакций и выбор фильма по весам. */
 object MovieDraw:
+
+  /** `decay` стратегии `authors` в настоящем розыгрыше и по умолчанию в прогоне. */
+  val Decay: Double = 0.5
 
   /**
    * Шансы по числу реакций. Если никто не отреагировал, все шансы нулевые. Список сортируется по
@@ -59,11 +62,10 @@ object MovieDraw:
    */
   def authorChances(
       posts: List[MoviePost],
-      picks: Map[String, Int],
-      decay: Double,
-      last: Option[String]
+      counters: AuthorCounters,
+      decay: Double
   ): List[MovieChance] =
-    val shares = authorShares(posts, picks, decay, last)
+    val shares = authorShares(posts, counters, decay)
     posts
       .groupBy(_.authorId)
       .toList
@@ -86,24 +88,24 @@ object MovieDraw:
 
   /**
    * Доля автора в стратегии `authors`: вес автора от суммы весов. Автор, которого в текущем круге
-   * выбрали `m` раз (`picks`, нет в карте — 0), весит `decay^m`. Автор последнего выбранного фильма
-   * (`last`) весит 0, чтобы не выпасть два раза подряд, если только он не остался один.
+   * выбрали `m` раз (`counters.picks`, нет в карте — 0), весит `decay^m`. Автор последнего
+   * выбранного фильма (`counters.last`) весит 0, чтобы не выпасть два раза подряд, если только он
+   * не остался в пуле один.
    *
    * Доля считается одним делением, а не суммой шансов фильмов, поэтому у равных авторов доли
    * совпадают точно.
    */
   def authorShares(
       posts: List[MoviePost],
-      picks: Map[String, Int],
-      decay: Double,
-      last: Option[String]
+      counters: AuthorCounters,
+      decay: Double
   ): Map[String, Double] =
     val authors = posts.map(_.authorId).distinct
-    val blocked = last.filter(_ => authors.sizeIs > 1)
+    val blocked = counters.last.filter(_ => authors.sizeIs > 1)
     val weights = authors.map { author =>
       val weight =
         if blocked.contains(author) then 0.0
-        else math.pow(decay, picks.getOrElse(author, 0).toDouble)
+        else math.pow(decay, counters.picks.getOrElse(author, 0).toDouble)
       author -> weight
     }
     val total = weights.map(_._2).sum

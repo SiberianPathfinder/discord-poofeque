@@ -6,7 +6,7 @@ import cats.syntax.eq.*
 
 /**
  * Фейк [[MovieStore]] для тестов: фильмы в памяти, удалённые посты просто пропадают. Киновочинги
- * записываются в `recorded`.
+ * записываются в `recorded`, все они считаются розыгрышами по стратегии `authors`.
  */
 final class InMemoryMovieStore private (
     val movies: Ref[IO, Map[String, MoviePost]],
@@ -22,12 +22,23 @@ final class InMemoryMovieStore private (
   def tagged(tagId: String): IO[List[MoviePost]] =
     movies.get.map(_.values.filter(_.tagIds.exists(_ === tagId)).toList.sortBy(_.threadId))
 
+  def unwatched(watchedTagId: String): IO[List[MoviePost]] =
+    for
+      posts <- movies.get
+      drawn <- recorded.get.map(_.map(_.movie.threadId).toSet)
+    yield posts.values.toList
+      .filterNot(p => p.tagIds.exists(_ === watchedTagId) || drawn.contains(p.threadId))
+      .sortBy(_.threadId)
+
   def record(cinemawatching: Cinemawatching): IO[Unit] =
     val threadId = cinemawatching.movie.threadId
     recorded.update(_ :+ cinemawatching) >>
       movies.update(
         _.updatedWith(threadId)(_.map(_.copy(tagIds = List(cinemawatching.replacementTagId))))
       )
+
+  def authorPicks: IO[List[AuthorPick]] =
+    recorded.get.map(_.map(c => AuthorPick(c.movie.authorId, c.remainingAuthors)))
 
 object InMemoryMovieStore:
 
